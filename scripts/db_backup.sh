@@ -3,8 +3,16 @@
 # Off-site a un repo privado de GitHub (fmayoran/clausina-backups) — el respaldo tiene que vivir
 # FUERA de este disco: si muere el VPS, el dump local se va con él.
 #
+# Respalda DOS bases, que viven en instancias distintas:
+#   - 'claude'    (ClaUsina)  en el contenedor crm_pgvector
+#   - 'claulogic' (ClauLogic) en el contenedor claulogic_db
+# ClauLogic es una app independiente, pero su respaldo vive acá porque el cron y el off-site ya
+# estaban armados. Es la única dependencia operativa entre las dos, y está puesta a propósito:
+# una base sin respaldo es peor que una dependencia declarada.
+#
 # Restaurar la base:
-#   docker exec -i <crm_pgvector> pg_restore -U postgres -d claude --clean --if-exists < db/claude_latest.dump
+#   docker exec -i <crm_pgvector>  pg_restore -U postgres  -d claude    --clean --if-exists < db/claude_latest.dump
+#   docker exec -i <claulogic_db>  pg_restore -U claulogic -d claulogic --clean --if-exists < db/claulogic_latest.dump
 # Restaurar el material:
 #   cp -r media/* /var/lib/docker/volumes/clausina_panel_clausina-media/_data/
 set -uo pipefail
@@ -46,6 +54,23 @@ fi
 # Retención local: últimos 30 dumps
 ls -1t "$LOCAL"/claude_*.dump 2>/dev/null | tail -n +31 | xargs -r rm -f
 
+# --- 1b) Dump de ClauLogic (otra instancia, otro usuario) ---
+# Que falle NO aborta el respaldo de ClaUsina: son apps independientes y una no puede dejar a la
+# otra sin copia. Se registra fuerte y se sigue.
+FL=""
+CIDL=$(docker ps -q -f name=claulogic_db.1.)
+if [ -z "$CIDL" ]; then
+  echo "$(ts) AVISO claulogic: sin contenedor de base, no se respalda" >> "$LOG"
+else
+  FL="$LOCAL/claulogic_$TS.dump"
+  if docker exec -i "$CIDL" pg_dump -U claulogic -d claulogic -Fc > "$FL" 2>>"$LOG" && [ -s "$FL" ]; then
+    echo "$(ts) dump OK $(basename "$FL") ($(wc -c <"$FL") bytes)" >> "$LOG"
+    ls -1t "$LOCAL"/claulogic_*.dump 2>/dev/null | tail -n +31 | xargs -r rm -f
+  else
+    echo "$(ts) ERROR claulogic: el dump falló" >> "$LOG"; rm -f "$FL"; FL=""
+  fi
+fi
+
 # --- 2) Off-site (base + media) ---
 if [ ! -d "$OFFSITE/.git" ]; then
   echo "$(ts) ERROR off-site no configurado (falta el clon en $OFFSITE) — EL RESPALDO NO SALE DEL VPS" >> "$LOG"
@@ -54,6 +79,7 @@ fi
 
 mkdir -p "$OFFSITE/db" "$OFFSITE/media"
 cp "$F" "$OFFSITE/db/claude_latest.dump"
+[ -n "$FL" ] && cp "$FL" "$OFFSITE/db/claulogic_latest.dump"
 
 # Media: solo lo IRREEMPLAZABLE (lo subió alguien y no se puede volver a generar).
 # grafica/ y manual/ quedan fuera a propósito: el sistema los vuelve a producir.
