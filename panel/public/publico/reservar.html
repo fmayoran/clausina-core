@@ -205,7 +205,9 @@
 </dialog>
 
 <script>
-const SLUG = location.pathname.split('/')[2] || '';
+// El negocio sale del path (/r/<slug>), pero una cápsula puede colgar esta página de SU dominio
+// con otra ruta (cortafuego.ar/reservar), donde no hay slug que leer: ahí lo declara el puente.
+const SLUG = window.__SLUG__ || location.pathname.split('/')[2] || '';
 const CLICK = new URLSearchParams(location.search).get('c') || '';
 const UNI = { personas:['persona','personas'], cubiertos:['cubierto','cubiertos'],
               canchas:['cancha','canchas'], mesas:['mesa','mesas'],

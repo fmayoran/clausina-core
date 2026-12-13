@@ -198,8 +198,39 @@ app.use('/fonts', express.static(path.join(__dirname, 'public', 'fonts'), { maxA
 //   · se expone identidad y disponibilidad, nunca clientes ni reservas ajenas;
 //   · hay límite por IP: sin sesión, cualquiera puede intentar llenar la agenda de un negocio.
 const RATE = new Map();
+
+/**
+ * La IP del visitante, de forma que no se pueda falsificar.
+ *
+ * Antes se leía el PRIMER valor de X-Forwarded-For, y eso lo escribe quien quiera: mandando
+ * `X-Forwarded-For: loquesea` se estrenaba un contador limpio en cada pedido y los límites de
+ * esta sección —incluido el de probar códigos de invitación— dejaban de existir.
+ * Traefik AGREGA al final la IP del par real, y esa es la única que el cliente no puede ni
+ * sacar ni mover: por eso se lee la ÚLTIMA.
+ *
+ * Excepción: una cápsula que hace de puente (cortafuego.ar/reservar) sí conoce al visitante y
+ * nosotros sólo vemos la salida de Cloudflare. Si no pudiera declararlo, todos los que entran
+ * por el puente compartirían un puñado de IPs y se limitarían entre ellos. Se le cree sólo si
+ * presenta el token de plataforma, comparado en tiempo constante.
+ */
+const PUENTE_TOKEN = process.env.PUENTE_TOKEN || '';
+function ipCliente(req) {
+  if (PUENTE_TOKEN) {
+    const t = String(req.headers['x-puente-token'] || '');
+    const a = Buffer.from(t), b = Buffer.from(PUENTE_TOKEN);
+    // timingSafeEqual explota con largos distintos: se compara el largo antes.
+    if (a.length === b.length && require('crypto').timingSafeEqual(a, b)) {
+      const dec = String(req.headers['x-puente-ip'] || '').trim();
+      if (dec) return dec.slice(0, 45);          // 45 = el largo máximo de una IPv6
+    }
+  }
+  const xff = String(req.headers['x-forwarded-for'] || '')
+    .split(',').map(x => x.trim()).filter(Boolean);
+  return (xff.length ? xff[xff.length - 1] : '') || req.ip || '';
+}
+
 function limite(req, res, tope, ventanaMs) {
-  const ip = (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.ip || 'x';
+  const ip = ipCliente(req) || 'x';
   const ahora = Date.now();
   const k = req.path.split('/').slice(0, 4).join('/') + '|' + ip;
   const e = RATE.get(k);
@@ -215,7 +246,7 @@ setInterval(() => {
 }, 600e3).unref();
 
 const ipHash = req => {
-  const ip = (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.ip || '';
+  const ip = ipCliente(req);
   // Hash y no la IP: para contar visitas alcanza, y una IP es un dato personal que no necesitamos.
   return ip ? require('crypto').createHash('sha256').update(ip + '|clausina').digest('hex').slice(0, 32) : null;
 };
