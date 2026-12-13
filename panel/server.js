@@ -511,6 +511,9 @@ app.post('/api/publico/:slug/reserva', async (req, res) => {
     if (click) await db.marcarCompletado(click, r.id);
     // Después de responder: el visitante no tiene que esperar a que Meta conteste.
     setImmediate(() => avisarReserva(r.id, 'negocio'));
+    // Con auto-confirmar nadie la confirma desde el panel, que es lo que dispara el WhatsApp al
+    // cliente: sin esto, quien reservó por la web sólo veía la pantalla y no le quedaba nada.
+    if (r.estado === 'confirmada') setImmediate(() => confirmarConTarjeta(r.id));
     // Hacia afuera no se devuelve cuánto quedó libre: es información del negocio.
     res.json({ ok: true, estado: r.estado });
   } catch (e) {
