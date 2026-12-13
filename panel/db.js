@@ -3507,7 +3507,11 @@ async function ofertaLanding(slug) {
     ga_id: ga,
     // El dominio propio del negocio. No sale al público: lo usa el endpoint para decidir si
     // acepta que una cápsula diga "las reservas se sirven desde MI dominio" (ver server.js).
-    web_host: (n.web || '').replace(/^https?:\/\//, '').replace(/\/.*$/, '').toLowerCase() || null,
+    // Sin esquema, sin ruta y SIN www: el negocio puede tenerlo declarado de cualquiera de
+    // las dos formas (Cortafuego lo tiene como "www.cortafuego.ar") y el puente llega por el
+    // dominio pelado. Se guarda la forma corta y el endpoint acepta las dos.
+    web_host: (n.web || '').replace(/^https?:\/\//, '').replace(/\/.*$/, '')
+                           .replace(/^www\./, '').toLowerCase() || null,
     reservas: {
       url: `/r/${n.slug}`,
       // Sin rótulo propio, el que corresponde al canal: "Reservar" a secas, frente a un botón que
