@@ -170,6 +170,11 @@ async function enviarPlantilla(a, nombre, params, idioma = 'es_AR', cfg = null) 
             ...((cfg && cfg.imagen)
               ? [{ type: 'header', parameters: [{ type: 'image', image: { link: cfg.imagen } }] }]
               : []),
+            // Documento subido antes a Meta (subirMedia): viaja por id, sin un link público.
+            ...((cfg && cfg.documento)
+              ? [{ type: 'header', parameters: [{ type: 'document',
+                   document: { id: cfg.documento.id, filename: cfg.documento.filename } }] }]
+              : []),
             ...((params && params.length)
               ? [{ type: 'body', parameters: params.map(t => ({ type: 'text', text: String(t).slice(0, 200) })) }]
               : []),
@@ -252,6 +257,28 @@ async function enviarLista(a, texto, rotuloBoton, filas, cfg = null) {
 }
 
 /**
+ * Sube un archivo a Meta y devuelve su id para mandarlo en un mensaje. Es la alternativa a pasar
+ * un link: la planilla de reservas tiene nombres y teléfonos de clientes, y publicarla en una
+ * carpeta abierta para que Meta la baje sería dejarla al alcance de cualquiera con la URL.
+ */
+async function subirMedia(buffer, mime, filename, cfg = null) {
+  const phone = (cfg && cfg.phone_id) || PHONE_ID;
+  const token = (cfg && cfg.token) || TOKEN;
+  if (!phone || !token) return { ok: false, motivo: 'sin_configurar' };
+  try {
+    const fd = new FormData();
+    fd.append('messaging_product', 'whatsapp');
+    fd.append('type', mime);
+    fd.append('file', new Blob([buffer], { type: mime }), filename);
+    const r = await fetch(`${API}/${phone}/media`, { method: 'POST',
+      headers: { Authorization: `Bearer ${token}` }, body: fd, signal: AbortSignal.timeout(30000) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.id) return { ok: false, motivo: (d.error && d.error.message) || `HTTP ${r.status}` };
+    return { ok: true, id: d.id };
+  } catch (e) { return { ok: false, motivo: e.message }; }
+}
+
+/**
  * Los cambios de estado de lo que MANDAMOS. Meta los informa en el mismo webhook que los
  * mensajes, bajo `statuses`: sent → delivered → read, o failed. Un envío aceptado (con wamid) NO
  * es un envío entregado: si la cuenta tiene el pago caído, Meta acepta y después falla acá.
@@ -277,5 +304,5 @@ function leerEstados(cuerpo) {
   return out;
 }
 
-module.exports = { configurado, firmaValida, leerMensajes, leerEstados, enviarTexto, enviarImagen, enviarPlantilla, enviarBotonUrl,
+module.exports = { configurado, firmaValida, leerMensajes, leerEstados, subirMedia, enviarTexto, enviarImagen, enviarPlantilla, enviarBotonUrl,
                    enviarBotones, enviarLista, VERIFY };

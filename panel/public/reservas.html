@@ -483,6 +483,20 @@
         <div class="hint">El teléfono del local que recibe el aviso de cada reserva nueva. Sale desde el
           WhatsApp del negocio, así que no puede ser ese mismo número. Podés poner varios separados por
           coma. Vacío = le llega a los usuarios del negocio que tengan WhatsApp cargado.</div>
+        <label class="chk" for="c-resumen" style="margin-top:18px;">
+          <input type="checkbox" id="c-resumen">
+          Mandar el resumen del día a las 9:00
+        </label>
+        <div class="hint">Todos los días, al mail y al WhatsApp de aviso: las reservas de hoy por turno y
+          los próximos 7 días, con la planilla en PDF para imprimir en la recepción. Sale aunque no haya
+          reservas, así se sabe que el sistema anda.</div>
+        <label class="chk" for="c-record" style="margin-top:12px;">
+          <input type="checkbox" id="c-record">
+          Recordar cada turno una hora antes
+        </label>
+        <div class="hint">Una hora antes del inicio de cada turno, las reservas de ese turno con su planilla.
+          Si el turno no tiene reservas o está bloqueado, no se manda nada.
+          <a href="planilla" target="_blank" rel="noopener">Ver la planilla de hoy</a></div>
         <div class="flex gap-3 items-center mt-5">
           <button class="btn" onclick="guardarCfg()">Guardar parámetros</button>
           <span class="msg" id="msg-cfg"></span>
@@ -1336,6 +1350,8 @@ function pintarCfg() {
   $('c-auto').checked = !!CFG.auto_confirmar;
   $('c-mail').value = CFG.email_aviso || '';
   $('c-wa').value = CFG.whatsapp_aviso || '';
+  $('c-resumen').checked = !!CFG.resumen_diario;
+  $('c-record').checked = !!CFG.recordatorio_turno;
   $('c-publico').checked = !!CFG.publico;
   $('c-via').value = CFG.via_publica === 'whatsapp' ? 'whatsapp' : 'web';
   if (ES_ADMIN) { $('box-fuente').style.display = ''; $('c-fuente').value = CFG.fuente_verdad || 'clausina'; }
@@ -1352,6 +1368,8 @@ async function guardarCfg() {
     auto_confirmar: $('c-auto').checked,
     email_aviso: $('c-mail').value,
     whatsapp_aviso: $('c-wa').value,
+    resumen_diario: $('c-resumen').checked,
+    recordatorio_turno: $('c-record').checked,
   };
   if (ES_ADMIN) body.fuente_verdad = $('c-fuente').value;
   try {

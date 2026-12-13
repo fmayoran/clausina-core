@@ -1333,6 +1333,10 @@ async function guardarConfigReservas(negocioId, d, esAdmin) {
     // WhatsApp cargado (así ningún negocio pierde el aviso por no haberlo configurado).
     whatsapp_aviso: d.whatsapp_aviso === undefined ? (actual.whatsapp_aviso || '')
       : await validarWhatsappAviso(negocioId, d.whatsapp_aviso),
+    // Resúmenes programados (reservas_avisos_job.sh): el de las 9 y el de la hora previa a cada
+    // turno. Van al mismo mail y WhatsApp de aviso.
+    resumen_diario:     d.resumen_diario === undefined ? !!actual.resumen_diario : !!d.resumen_diario,
+    recordatorio_turno: d.recordatorio_turno === undefined ? !!actual.recordatorio_turno : !!d.recordatorio_turno,
   };
   if (cfg.cantidad_min > cfg.cantidad_max) cfg.cantidad_min = cfg.cantidad_max;
   if (esAdmin && ['clausina', 'externo'].includes(d.fuente_verdad)) cfg.fuente_verdad = d.fuente_verdad;
