@@ -260,7 +260,6 @@ function resumenReservas(p) {
   const cuenta = `${p.total_reservas} ${p.total_reservas === 1 ? 'reserva' : 'reservas'} · ${p.total_cantidad} ${p.total_cantidad === 1 ? p.unidad_sing : p.unidad}`;
   const subject = `${p.negocio} · ${turno ? 'Próximo turno: ' + turno.nombre + ' ' + turno.desde : titulo + ', ' + fecha} · ${cuenta}`;
   const fuente = "-apple-system,'Segoe UI',Helvetica,Arial,sans-serif";
-  const ORIGEN = { landing: 'Web', whatsapp: 'WhatsApp', panel: 'Panel', agente: 'Agente' };
 
   const textoTurnos = p.turnos.map(t => {
     const cab = `${t.nombre.toUpperCase()} (${t.desde} a ${t.hasta}) — ${t.ocupado}/${t.capacidad} ${p.unidad}`;
@@ -277,62 +276,75 @@ function resumenReservas(p) {
     : '';
   const text = `${p.negocio} — ${titulo}, ${fecha}\n${cuenta}\n\n${textoTurnos}${textoProx}\n\nLa planilla para imprimir va adjunta en PDF.\n\n— ClaUsina`;
 
+  // Con la identidad del NEGOCIO, no de la agencia: este mail lo lee la recepción, todos los
+  // días, y tiene que sentirse parte del local. Oscuro como la página de reservas. Las fuentes de
+  // marca se piden, pero muchos clientes de correo no las cargan: el respaldo es condensado.
+  const m = p.marca || {};
+  const C = { fondo: m.fondo || '#0C0C0A', sup: m.superficie || '#16161A', txt: m.texto || '#F5F2EC',
+              ten: m.tenue || '#8A8F98', lin: m.linea || '#2A2A33', ac: m.acento || '#CCF24D' };
+  const fTit = `${m.fuente_titulo ? `'${m.fuente_titulo}',` : ''}Impact,'Arial Narrow',sans-serif`;
+  const fTxt = `${m.fuente_texto ? `'${m.fuente_texto}',` : ''}'Arial Narrow',${fuente}`;
+  const fams = [m.fuente_titulo, m.fuente_texto].filter(Boolean)
+    .map(f => 'family=' + encodeURIComponent(f).replace(/%20/g, '+') + ':wght@400;600;700').join('&');
+  const logo = p.logo
+    ? `<img src="${esc(p.logo)}" alt="${esc(p.negocio)}" height="44" style="display:block;height:44px;max-width:220px;border:0;">`
+    : `<span style="font-family:${fTit};font-size:28px;color:${C.txt};letter-spacing:1px;">${esc(p.negocio)}</span>`;
+
   const filas = t => {
-    if (t.bloqueo != null) return `<tr><td colspan="3" style="padding:10px 14px;font-family:${fuente};font-size:14px;color:#C2563D;font-weight:600;">Cerrado${t.bloqueo ? ': ' + esc(t.bloqueo) : ''}</td></tr>`;
-    if (!t.reservas.length) return `<tr><td colspan="3" style="padding:10px 14px;font-family:${fuente};font-size:14px;color:#8A8F98;font-style:italic;">Sin reservas</td></tr>`;
+    if (t.bloqueo != null) return `<tr><td colspan="2" style="padding:12px 16px;font-family:${fTxt};font-size:16px;color:#FF8A70;font-weight:600;">Cerrado${t.bloqueo ? ': ' + esc(t.bloqueo) : ''}</td></tr>`;
+    if (!t.reservas.length) return `<tr><td colspan="2" style="padding:12px 16px;font-family:${fTxt};font-size:16px;color:${C.ten};font-style:italic;">Sin reservas</td></tr>`;
     return t.reservas.map(r => `<tr>
-      <td style="padding:10px 14px;border-top:1px solid #ECE9E2;font-family:${fuente};vertical-align:top;">
-        <div style="font-size:15px;font-weight:700;color:#0C0C0A;">${esc(r.cliente)}</div>
-        ${r.telefono ? `<div style="font-size:12px;color:#8A8F98;margin-top:2px;">${esc(r.telefono)}</div>` : ''}
-        ${r.estado === 'solicitada' ? `<div style="display:inline-block;margin-top:5px;font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:#C2563D;background:#FBEAE5;border-radius:4px;padding:2px 6px;">Por confirmar</div>` : ''}
-        ${r.beneficio ? `<div style="display:inline-block;margin-top:5px;font-size:11px;font-weight:700;color:#2E7D32;background:#EEF6E8;border-radius:4px;padding:2px 6px;">${esc(r.beneficio)}</div>` : ''}
-        ${r.notas ? `<div style="font-size:13px;color:#3A3A38;margin-top:4px;">${esc(r.notas)}</div>` : ''}
+      <td style="padding:12px 16px;border-top:1px solid ${C.lin};font-family:${fTxt};vertical-align:top;">
+        <div style="font-size:18px;font-weight:700;color:${C.txt};">${esc(r.cliente)}</div>
+        ${r.telefono ? `<div style="font-size:14px;color:${C.ten};margin-top:2px;">${esc(r.telefono)}</div>` : ''}
+        ${r.estado === 'solicitada' ? `<div style="display:inline-block;margin-top:6px;font-size:12px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:#FF8A70;background:#3A1D16;border-radius:4px;padding:2px 7px;">Por confirmar</div>` : ''}
+        ${r.beneficio ? `<div style="display:inline-block;margin-top:6px;font-size:12px;font-weight:700;color:#9BD88A;background:#1B2A17;border-radius:4px;padding:2px 7px;">${esc(r.beneficio)}</div>` : ''}
+        ${r.notas ? `<div style="font-size:15px;color:${C.txt};opacity:.85;margin-top:5px;">${esc(r.notas)}</div>` : ''}
       </td>
-      <td style="padding:10px 14px;border-top:1px solid #ECE9E2;font-family:Georgia,serif;font-size:22px;font-weight:700;color:#0C0C0A;text-align:right;vertical-align:top;white-space:nowrap;">${r.cantidad}</td>
-      <td style="padding:12px 14px 10px 0;border-top:1px solid #ECE9E2;font-family:${fuente};font-size:11px;color:#8A8F98;text-transform:uppercase;letter-spacing:.5px;vertical-align:top;text-align:right;">${esc(ORIGEN[r.canal] || r.canal || '')}</td>
+      <td style="padding:10px 16px;border-top:1px solid ${C.lin};font-family:${fTit};font-size:32px;line-height:1;color:${C.ac};text-align:right;vertical-align:top;white-space:nowrap;">${r.cantidad}</td>
     </tr>`).join('');
   };
   const bloques = p.turnos.map(t => `
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 14px;border:1px solid #E2DED6;border-radius:10px;overflow:hidden;">
-      <tr><td colspan="3" style="background:#0C0C0A;padding:10px 14px;">
-        <span style="font-family:${fuente};font-size:15px;font-weight:700;color:#F5F2EC;text-transform:uppercase;letter-spacing:.5px;">${esc(t.nombre)}</span>
-        <span style="font-family:${fuente};font-size:12px;color:#A9A9A2;"> &nbsp;${esc(t.desde)} a ${esc(t.hasta)} h</span>
-        <span style="float:right;font-family:${fuente};font-size:12px;color:#F5F2EC;"><b>${t.ocupado}</b> / ${t.capacidad} · ${t.libre} libres</span>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 16px;background:${C.sup};border:1px solid ${C.lin};border-radius:10px;">
+      <tr><td style="padding:12px 16px;border-bottom:2px solid ${C.ac};">
+        <span style="font-family:${fTit};font-size:22px;letter-spacing:1px;color:${C.txt};text-transform:uppercase;">${esc(t.nombre)}</span>
+        <span style="font-family:${fTxt};font-size:15px;color:${C.ten};"> &nbsp;${esc(t.desde)} a ${esc(t.hasta)} h</span>
+      </td><td style="padding:12px 16px;border-bottom:2px solid ${C.ac};text-align:right;font-family:${fTxt};font-size:15px;color:${C.txt};white-space:nowrap;">
+        <b>${t.ocupado}</b> ${esc(t.ocupado === 1 ? p.unidad_sing : p.unidad)}
       </td></tr>
       ${filas(t)}
     </table>`).join('');
   const prox = p.proximos.length ? `
-    <div style="font-family:${fuente};font-size:11px;letter-spacing:1.4px;text-transform:uppercase;color:#8A8F98;margin:8px 0 8px;">Próximos 7 días</div>
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #E2DED6;border-radius:10px;"><tr>
-      ${p.proximos.map(x => { const xd = new Date(x.fecha + 'T12:00:00'); return `<td align="center" style="padding:8px 2px;font-family:${fuente};">
-        <div style="font-size:10px;color:#8A8F98;text-transform:uppercase;">${DOW[xd.getDay()].slice(0, 3)} ${xd.getDate()}</div>
-        <div style="font-family:Georgia,serif;font-size:18px;font-weight:700;color:${x.cantidad ? '#0C0C0A' : '#D5D1C8'};">${x.cantidad}</div></td>`; }).join('')}
+    <div style="font-family:${fTit};font-size:18px;letter-spacing:1px;text-transform:uppercase;color:${C.txt};margin:10px 0 2px;">Próximos 7 días</div>
+    <div style="font-family:${fTxt};font-size:14px;color:${C.ten};margin-bottom:8px;">${esc(p.unidad)} reservados por día</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.sup};border:1px solid ${C.lin};border-radius:10px;"><tr>
+      ${p.proximos.map(x => { const xd = new Date(x.fecha + 'T12:00:00'); return `<td align="center" style="padding:10px 2px;font-family:${fTxt};">
+        <div style="font-size:12px;color:${C.ten};text-transform:uppercase;">${DOW[xd.getDay()].slice(0, 3)} ${xd.getDate()}</div>
+        <div style="font-family:${fTit};font-size:26px;line-height:1.1;color:${x.cantidad ? C.txt : C.lin};">${x.cantidad}</div>
+        <div style="font-size:11px;color:${C.ten};">${x.cantidad ? esc(x.cantidad === 1 ? p.unidad_sing : p.unidad) : '&nbsp;'}</div></td>`; }).join('')}
     </tr></table>` : '';
 
   const html = `<!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<meta name="color-scheme" content="dark"><meta name="supported-color-schemes" content="dark">
+${fams ? `<link href="https://fonts.googleapis.com/css2?${fams}&display=swap" rel="stylesheet">` : ''}
 <title>${esc(titulo)}</title></head>
-<body style="margin:0;padding:0;background:#F0EDE7;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F0EDE7;padding:24px 12px;">
+<body style="margin:0;padding:0;background:${C.fondo};">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.fondo};padding:24px 12px;">
 <tr><td align="center">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#FFFFFF;border-radius:16px;overflow:hidden;border:1px solid #E2DED6;">
-    <tr><td style="background:#0C0C0A;padding:20px 26px;">
-      <span style="font-family:Georgia,'Times New Roman',serif;font-size:20px;font-weight:700;color:#F5F2EC;">Cla<span style="color:#CCF24D;">U</span>sina<span style="color:#CCF24D;">.</span></span>
-    </td></tr>
-    <tr><td style="padding:28px 26px 6px;">
-      <div style="font-family:${fuente};font-size:11px;letter-spacing:1.4px;text-transform:uppercase;color:#8A8F98;margin-bottom:6px;">${esc(p.negocio)}</div>
-      <h1 style="margin:0;font-family:Georgia,'Times New Roman',serif;font-size:24px;line-height:1.25;color:#0C0C0A;font-weight:700;">${esc(titulo)}</h1>
-      <div style="font-family:${fuente};font-size:15px;color:#3A3A38;margin-top:4px;text-transform:capitalize;">${esc(fecha)}</div>
-      <div style="font-family:${fuente};font-size:15px;font-weight:700;color:#0C0C0A;margin:14px 0 18px;">${esc(cuenta)}</div>
-      ${p.pendientes ? `<div style="font-family:${fuente};font-size:14px;font-weight:600;color:#C2563D;background:#FBEAE5;border-radius:8px;padding:10px 12px;margin-bottom:16px;">${p.pendientes} ${p.pendientes === 1 ? 'reserva está' : 'reservas están'} por confirmar.</div>` : ''}
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;">
+    <tr><td style="padding:8px 6px 22px;">${logo}</td></tr>
+    <tr><td style="padding:0 6px;">
+      <div style="font-family:${fTit};font-size:40px;line-height:1;letter-spacing:1px;color:${C.txt};text-transform:uppercase;">${esc(titulo)}</div>
+      <div style="font-family:${fTit};font-size:24px;letter-spacing:1px;color:${C.ac};text-transform:uppercase;margin-top:4px;">${esc(fecha)}</div>
+      <div style="font-family:${fTxt};font-size:18px;color:${C.txt};margin:14px 0 20px;">${esc(cuenta)}</div>
+      ${p.pendientes ? `<div style="font-family:${fTxt};font-size:16px;font-weight:600;color:#FF8A70;background:#3A1D16;border-radius:8px;padding:10px 14px;margin-bottom:16px;">${p.pendientes} ${p.pendientes === 1 ? 'reserva está' : 'reservas están'} por confirmar.</div>` : ''}
       ${bloques}
       ${prox}
+      <p style="margin:22px 0 0;font-family:${fTxt};font-size:15px;line-height:1.5;color:${C.ten};">La planilla para imprimir en la recepción va adjunta en PDF.</p>
     </td></tr>
-    <tr><td style="padding:16px 26px 26px;">
-      <p style="margin:0;font-family:${fuente};font-size:13px;line-height:1.55;color:#8A8F98;">La planilla para imprimir en la recepción va adjunta en PDF.</p>
-    </td></tr>
-    <tr><td style="background:#F7F5F1;border-top:1px solid #E2DED6;padding:14px 26px;">
-      <span style="font-family:${fuente};font-size:12px;color:#8A8F98;">Te llega porque esta casilla figura como aviso de reservas de ${esc(p.negocio)}. Se cambia en el panel, Reservas → Configuración.</span>
+    <tr><td style="padding:26px 6px 0;">
+      <div style="border-top:1px solid ${C.lin};padding-top:12px;font-family:${fuente};font-size:12px;line-height:1.5;color:${C.ten};">Te llega porque esta casilla figura como aviso de reservas de ${esc(p.negocio)}. Se cambia en el panel, Reservas → Configuración.</div>
     </td></tr>
   </table>
 </td></tr></table>

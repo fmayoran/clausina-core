@@ -46,8 +46,6 @@
   .t-nombre{font-family:var(--f-tit);font-size:17pt;letter-spacing:.03em;text-transform:uppercase;}
   .t-nombre small{font-family:var(--f-txt);font-size:11pt;opacity:.75;letter-spacing:0;text-transform:none;margin-left:8px;}
   .t-ocup{display:flex;align-items:center;gap:10px;font-size:11pt;white-space:nowrap;}
-  .barra{width:90px;height:8px;border-radius:4px;background:rgba(255,255,255,.25);overflow:hidden;}
-  .barra i{display:block;height:100%;background:var(--acento);}
 
   table{width:100%;border-collapse:collapse;border:1px solid var(--linea);border-top:0;}
   thead th{font-size:9pt;text-transform:uppercase;letter-spacing:.08em;color:var(--tenue);
@@ -67,7 +65,6 @@
        border-radius:4px;padding:2px 6px;margin:0 4px 3px 0;}
   .tag.pend{background:#FBEAE5;color:var(--pend);}
   .tag.ben{background:#EEF6E8;color:var(--ok);}
-  td.origen{width:74px;font-size:9.5pt;color:var(--tenue);text-transform:uppercase;letter-spacing:.06em;}
   .vacio{border:1px solid var(--linea);border-top:0;padding:10px 12px;color:var(--tenue);font-style:italic;}
   .cerrado{border:1px solid var(--linea);border-top:0;padding:10px 12px;color:var(--pend);font-weight:600;}
   tr.pend td{background:#FFF8F5;}
@@ -80,7 +77,9 @@
   .dia:first-child{border-left:0;}
   .dia .d{font-size:9pt;text-transform:uppercase;letter-spacing:.06em;color:var(--tenue);}
   .dia .c{font-family:var(--f-tit);font-size:17pt;line-height:1.1;}
-  .dia .r{font-size:9pt;color:var(--tenue);}
+  .dia .u{font-size:9pt;color:var(--tinta);text-transform:lowercase;}
+  .dia .r{font-size:8.5pt;color:var(--tenue);margin-top:1px;}
+  .proximos h3 small{font-family:var(--f-txt);font-size:10pt;color:var(--tenue);text-transform:none;letter-spacing:0;font-weight:400;}
   .dia.cero .c{color:var(--linea);}
 
   footer{margin-top:18px;padding-top:8px;border-top:1px solid var(--linea);display:flex;
@@ -101,7 +100,6 @@ const DOW3 = ['dom','lun','mar','mié','jue','vie','sáb'];
 const MES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c =>
   ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
-const ORIGEN = { landing: 'Web', whatsapp: 'WhatsApp', panel: 'Panel', agente: 'Agente' };
 
 // Mismos tokens de identidad que la tarjeta y la invitación. En papel sólo se toman el acento y
 // las tipografías: el fondo de la marca no se imprime.
@@ -127,7 +125,6 @@ function filaReserva(r, unidadSing, unidad) {
     <td class="cli"><div class="n">${esc(r.cliente)}</div>${r.telefono ? `<div class="t">${esc(r.telefono)}</div>` : ''}</td>
     <td class="cant">${r.cantidad}</td>
     <td class="notas">${tags.join('')}${esc(r.notas)}</td>
-    <td class="origen">${esc(ORIGEN[r.canal] || r.canal || '')}</td>
   </tr>`;
 }
 
@@ -161,23 +158,23 @@ function filaReserva(r, unidadSing, unidad) {
 
   if (!j.turnos.length) html += `<div class="vacio" style="margin-top:16px;border-top:1px solid var(--linea)">Ese día no hay turnos.</div>`;
   for (const t of j.turnos) {
-    const pct = t.capacidad ? Math.min(100, Math.round(t.ocupado * 100 / t.capacidad)) : 0;
     html += `<section class="turno"><div class="t-cab">
       <div class="t-nombre">${esc(t.nombre)}<small>${esc(t.desde)} a ${esc(t.hasta)} h</small></div>
-      <div class="t-ocup"><span><b>${t.ocupado}</b> / ${t.capacidad} ${esc(unidad)} · ${t.libre} libres</span><span class="barra"><i style="width:${pct}%"></i></span></div>
+      <div class="t-ocup"><span><b>${t.ocupado}</b> ${esc(t.ocupado === 1 ? sing : unidad)}</span></div>
     </div>`;
     if (t.bloqueo !== null && t.bloqueo !== undefined) html += `<div class="cerrado">Cerrado${t.bloqueo ? ': ' + esc(t.bloqueo) : ''}</div>`;
     else if (!t.reservas.length) html += `<div class="vacio">Sin reservas</div>`;
-    else html += `<table><thead><tr><th></th><th>Cliente</th><th style="text-align:center">${esc(unidad)}</th><th>Notas</th><th>Origen</th></tr></thead>
+    else html += `<table><thead><tr><th></th><th>Cliente</th><th style="text-align:center">${esc(unidad)}</th><th>Notas</th></tr></thead>
       <tbody>${t.reservas.map(r => filaReserva(r, sing, unidad)).join('')}</tbody></table>`;
     html += `</section>`;
   }
 
   if (j.proximos && j.proximos.length) {
-    html += `<div class="proximos"><h3>Próximos 7 días</h3><div class="dias">` + j.proximos.map(p => {
+    html += `<div class="proximos"><h3>Próximos 7 días <small>· ${esc(unidad)} reservados por día</small></h3><div class="dias">` + j.proximos.map(p => {
       const pd = new Date(p.fecha + 'T12:00:00');
       return `<div class="dia${p.cantidad ? '' : ' cero'}"><div class="d">${DOW3[pd.getDay()]} ${pd.getDate()}/${pd.getMonth() + 1}</div>
-        <div class="c">${p.cantidad}</div><div class="r">${p.reservas ? p.reservas + (p.reservas === 1 ? ' reserva' : ' reservas') : '—'}</div></div>`;
+        <div class="c">${p.cantidad}</div><div class="u">${p.cantidad ? esc(p.cantidad === 1 ? sing : unidad) : '&nbsp;'}</div>
+        <div class="r">${p.reservas ? p.reservas + (p.reservas === 1 ? ' reserva' : ' reservas') : 'sin reservas'}</div></div>`;
     }).join('') + `</div></div>`;
   }
 
