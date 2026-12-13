@@ -2275,6 +2275,85 @@ async function reservaTarjeta(negocioId, reservaId) {
   };
 }
 
+/**
+ * La planilla de reservas de un día (o de un solo turno) para la recepción: lo que se imprime y
+ * lo que viaja en el resumen de las 9 y en el recordatorio de cada turno. Trae los turnos que
+ * corresponden a ese día aunque estén vacíos —"Mediodía: sin reservas" también es información—,
+ * y las pendientes de confirmar marcadas aparte. Las canceladas no van: en la recepción sólo
+ * confunden.
+ */
+async function planillaReservas(negocioId, { fecha, turnoId } = {}) {
+  const { rows: [hoy] } = await pool.query(`SELECT (now() AT TIME ZONE $1)::date::text AS d`, [TZ]);
+  const dia = /^\d{4}-\d{2}-\d{2}$/.test(fecha || '') ? fecha : hoy.d;
+  const { rows: [n] } = await pool.query(
+    `SELECT p.nombre, p.dominio_web, p.ig_handle, pp.logo, pp.logo_claro,
+            COALESCE(ni.marca,'{}'::jsonb) AS marca, nc.config AS cfg
+       FROM contenido.negocios p
+       LEFT JOIN contenido.negocio_perfil pp ON pp.negocio_id=p.id
+       LEFT JOIN contenido.negocio_identidad ni ON ni.negocio_id=p.id
+       LEFT JOIN contenido.negocio_capacidad nc ON nc.negocio_id=p.id AND nc.capacidad='reservas'
+      WHERE p.id=$1`, [negocioId]);
+  if (!n) return null;
+  const unidad = UNIDADES.find(u => u.id === ((n.cfg || {}).unidad || CFG_RESERVAS.unidad)) || UNIDADES[0];
+
+  // Turnos de ESE día de la semana (1=lunes … 7=domingo, como se guardan).
+  const { rows: turnos } = await pool.query(
+    `SELECT t.id, COALESCE(t.nombre_publico, t.nombre) AS nombre,
+            to_char(t.hora_desde,'HH24:MI') AS desde, to_char(t.hora_hasta,'HH24:MI') AS hasta,
+            t.capacidad,
+            (SELECT motivo FROM contenido.bloqueo b WHERE b.negocio_id=t.negocio_id AND b.fecha=$2::date
+               AND (b.turno_id IS NULL OR b.turno_id=t.id) LIMIT 1) AS bloqueo
+       FROM contenido.turno t
+      WHERE t.negocio_id=$1 AND t.activo AND extract(isodow FROM $2::date)::int = ANY(t.dias)
+        AND ($3::uuid IS NULL OR t.id=$3::uuid)
+      ORDER BY t.hora_desde, t.orden`, [negocioId, dia, turnoId || null]);
+
+  const { rows: res } = await pool.query(
+    `SELECT r.id, r.turno_id, r.cantidad, r.estado, r.canal, r.notas,
+            c.nombre AS cliente, c.telefono,
+            i.codigo AS invitacion, b.tipo AS inv_tipo, b.valor AS inv_valor
+       FROM contenido.reserva r
+       JOIN contenido.cliente c ON c.id=r.cliente_id
+       LEFT JOIN contenido.invitacion_uso iu ON iu.reserva_id=r.id
+       LEFT JOIN contenido.invitacion i ON i.id=iu.invitacion_id
+       LEFT JOIN contenido.beneficio b ON b.id=i.beneficio_id
+      WHERE r.negocio_id=$1 AND r.fecha=$2::date AND r.estado IN ('solicitada','confirmada')
+        AND ($3::uuid IS NULL OR r.turno_id=$3::uuid)
+      ORDER BY r.creado_en`, [negocioId, dia, turnoId || null]);
+
+  const salida = turnos.map(t => {
+    const rs = res.filter(r => r.turno_id === t.id).map(r => ({
+      cliente: r.cliente || 'sin nombre', telefono: r.telefono ? tel.lindo(r.telefono) : '',
+      cantidad: r.cantidad, estado: r.estado, canal: r.canal, notas: r.notas || '',
+      beneficio: r.invitacion ? textoBeneficio({ tipo: r.inv_tipo, valor: r.inv_valor }) : '',
+    }));
+    const ocupado = rs.reduce((a, r) => a + r.cantidad, 0);
+    return { ...t, reservas: rs, ocupado, libre: Math.max(t.capacidad - ocupado, 0) };
+  });
+
+  // Los próximos 7 días, sólo para el resumen diario: cuánto viene, no el detalle.
+  let proximos = [];
+  if (!turnoId) {
+    const { rows } = await pool.query(
+      `SELECT g.d::date::text AS fecha, count(r.id)::int AS reservas, COALESCE(sum(r.cantidad),0)::int AS cantidad
+         FROM generate_series($2::date + 1, $2::date + 7, interval '1 day') g(d)
+         LEFT JOIN contenido.reserva r ON r.negocio_id=$1 AND r.fecha=g.d::date
+              AND r.estado IN ('solicitada','confirmada')
+        GROUP BY g.d ORDER BY g.d`, [negocioId, dia]);
+    proximos = rows;
+  }
+  return {
+    ok: true, fecha: dia, es_hoy: dia === hoy.d, solo_turno: !!turnoId,
+    negocio: n.nombre, web: n.dominio_web, instagram: n.ig_handle,
+    logo: n.logo, logo_claro: n.logo_claro, marca: n.marca || {},
+    unidad: unidad.plur, unidad_sing: unidad.sing,
+    turnos: salida, proximos,
+    total_reservas: salida.reduce((a, t) => a + t.reservas.length, 0),
+    total_cantidad: salida.reduce((a, t) => a + t.ocupado, 0),
+    pendientes: salida.reduce((a, t) => a + t.reservas.filter(r => r.estado === 'solicitada').length, 0),
+  };
+}
+
 async function invitacionDeReserva(reservaId) {
   const { rows: [r] } = await pool.query(
     `SELECT u.id AS uso_id, u.estado, i.codigo, b.nombre AS beneficio, b.tipo, b.valor, b.no_show
@@ -5151,7 +5230,7 @@ module.exports = {
   getClientes, crearCliente, actualizarCliente, borrarCliente, exportarClientes, borrarTodosLosClientes,
   getConfigReservas, guardarConfigReservas, UNIDADES, getTurnos, guardarTurno, borrarTurno,
   getBloqueos, crearBloqueo, borrarBloqueo,
-  getDisponibilidad, getReservas, crearReserva, cambiarEstadoReserva, estadoEntrega,
+  getDisponibilidad, getReservas, crearReserva, cambiarEstadoReserva, estadoEntrega, planillaReservas,
   crearLink, getLinks, setLinkActivo, getPiezasParaAccion,
   destinatariosAviso, datosParaAviso,
   getWhatsappNegocio, guardarWhatsappNegocio, verificarWhatsappNegocio, PLANTILLAS_RESERVA,

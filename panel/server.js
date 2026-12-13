@@ -1648,6 +1648,19 @@ app.post('/api/reservas/:id/invitacion', async (req, res) => {
 app.get('/tarjeta/:id', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'publico', 'tarjeta.html'));
 });
+// Planilla de la recepción: la página imprimible y sus datos. La misma página es la que el host
+// convierte en PDF para el resumen diario y el recordatorio de cada turno.
+app.get('/planilla', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'publico', 'planilla.html'));
+});
+app.get('/api/reservas/planilla', async (req, res) => {
+  try {
+    const turno = /^[0-9a-f-]{36}$/i.test(String(req.query.turno || '')) ? req.query.turno : null;
+    const p = await db.planillaReservas(req.negocioId, { fecha: req.query.fecha, turnoId: turno });
+    if (!p) return res.status(404).json({ ok: false, error: 'sin negocio' });
+    res.json(p);
+  } catch (e) { console.error('planilla', e.message); res.status(500).json({ ok: false, error: 'db' }); }
+});
 app.get('/api/reservas/:id/tarjeta', async (req, res) => {
   try {
     const t = await db.reservaTarjeta(req.negocioId, String(req.params.id));

@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Planilla de reservas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link id="fuentes" rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap">
+<style>
+  /* Planilla para la recepción. Se imprime, así que va en papel claro sea cual sea la marca: un
+     fondo oscuro gasta un cartucho por hoja y en blanco y negro se vuelve ilegible. La marca
+     aporta el acento, las tipografías y el logo. */
+  :root{--f-tit:'Inter Tight',sans-serif;--f-txt:'Inter',sans-serif;
+        --tinta:#15150F;--tenue:#6B6B63;--linea:#DCD8CC;--suave:#F6F4EF;
+        --acento:#B33A00;--pend:#C2563D;--ok:#2E7D32;}
+  @page{size:A4;margin:12mm 12mm 14mm;}
+  *{box-sizing:border-box;margin:0;padding:0;}
+  html{background:#e9e7e2;}
+  body{font-family:var(--f-txt);color:var(--tinta);font-size:12.5pt;line-height:1.3;
+       -webkit-print-color-adjust:exact;print-color-adjust:exact;}
+  .hoja{width:210mm;min-height:297mm;margin:20px auto;background:#fff;padding:12mm 12mm 14mm;
+        box-shadow:0 2px 18px rgba(0,0,0,.12);}
+  @media print{html{background:#fff;} .hoja{margin:0;padding:0;width:auto;min-height:0;box-shadow:none;}
+               .no-print{display:none!important;}}
+
+  header{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;
+         padding-bottom:10px;border-bottom:3px solid var(--acento);}
+  .logo{max-height:46px;max-width:190px;display:block;margin-bottom:8px;}
+  .marca-texto{font-family:var(--f-tit);font-size:22pt;letter-spacing:.02em;}
+  .titulo{font-family:var(--f-tit);font-size:30pt;line-height:.95;letter-spacing:.01em;text-transform:uppercase;}
+  .fecha{font-family:var(--f-tit);font-size:19pt;color:var(--acento);text-transform:uppercase;
+         letter-spacing:.02em;margin-top:2px;}
+  .totales{text-align:right;}
+  .totales .num{font-family:var(--f-tit);font-size:32pt;line-height:.9;}
+  .totales .lbl{font-size:10pt;color:var(--tenue);text-transform:uppercase;letter-spacing:.08em;}
+  .totales .fila{display:flex;gap:18px;justify-content:flex-end;}
+  .aviso-pend{margin-top:10px;background:#FBEAE5;color:var(--pend);border-radius:6px;
+              padding:6px 10px;font-weight:600;font-size:11pt;}
+
+  section.turno{margin-top:16px;break-inside:auto;}
+  .t-cab{display:flex;justify-content:space-between;align-items:center;gap:12px;
+         background:var(--tinta);color:#fff;border-radius:6px 6px 0 0;padding:7px 12px;
+         break-after:avoid;}
+  .t-nombre{font-family:var(--f-tit);font-size:17pt;letter-spacing:.03em;text-transform:uppercase;}
+  .t-nombre small{font-family:var(--f-txt);font-size:11pt;opacity:.75;letter-spacing:0;text-transform:none;margin-left:8px;}
+  .t-ocup{display:flex;align-items:center;gap:10px;font-size:11pt;white-space:nowrap;}
+  .barra{width:90px;height:8px;border-radius:4px;background:rgba(255,255,255,.25);overflow:hidden;}
+  .barra i{display:block;height:100%;background:var(--acento);}
+
+  table{width:100%;border-collapse:collapse;border:1px solid var(--linea);border-top:0;}
+  thead th{font-size:9pt;text-transform:uppercase;letter-spacing:.08em;color:var(--tenue);
+           font-weight:600;text-align:left;padding:5px 8px;background:var(--suave);
+           border-bottom:1px solid var(--linea);}
+  tbody tr{break-inside:avoid;}
+  td{padding:7px 8px;border-bottom:1px solid var(--linea);vertical-align:top;}
+  tbody tr:last-child td{border-bottom:0;}
+  td.chk{width:30px;padding-top:9px;}
+  .caja{width:16px;height:16px;border:1.6px solid var(--tinta);border-radius:3px;}
+  td.cli{width:34%;}
+  .cli .n{font-weight:700;font-size:13.5pt;}
+  .cli .t{font-size:10.5pt;color:var(--tenue);margin-top:1px;}
+  td.cant{width:68px;text-align:center;font-family:var(--f-tit);font-size:20pt;line-height:1;}
+  td.notas{font-size:11.5pt;}
+  .tag{display:inline-block;font-size:9pt;font-weight:700;text-transform:uppercase;letter-spacing:.06em;
+       border-radius:4px;padding:2px 6px;margin:0 4px 3px 0;}
+  .tag.pend{background:#FBEAE5;color:var(--pend);}
+  .tag.ben{background:#EEF6E8;color:var(--ok);}
+  td.origen{width:74px;font-size:9.5pt;color:var(--tenue);text-transform:uppercase;letter-spacing:.06em;}
+  .vacio{border:1px solid var(--linea);border-top:0;padding:10px 12px;color:var(--tenue);font-style:italic;}
+  .cerrado{border:1px solid var(--linea);border-top:0;padding:10px 12px;color:var(--pend);font-weight:600;}
+  tr.pend td{background:#FFF8F5;}
+
+  .proximos{margin-top:22px;break-inside:avoid;}
+  .proximos h3{font-family:var(--f-tit);font-size:13pt;text-transform:uppercase;letter-spacing:.05em;
+               margin-bottom:6px;}
+  .dias{display:grid;grid-template-columns:repeat(7,1fr);border:1px solid var(--linea);border-radius:6px;overflow:hidden;}
+  .dia{padding:7px 6px;text-align:center;border-left:1px solid var(--linea);}
+  .dia:first-child{border-left:0;}
+  .dia .d{font-size:9pt;text-transform:uppercase;letter-spacing:.06em;color:var(--tenue);}
+  .dia .c{font-family:var(--f-tit);font-size:17pt;line-height:1.1;}
+  .dia .r{font-size:9pt;color:var(--tenue);}
+  .dia.cero .c{color:var(--linea);}
+
+  footer{margin-top:18px;padding-top:8px;border-top:1px solid var(--linea);display:flex;
+         justify-content:space-between;font-size:9pt;color:var(--tenue);}
+  .imprimir{position:fixed;right:20px;top:20px;background:var(--tinta);color:#fff;border:0;border-radius:8px;
+            padding:10px 16px;font:600 14px var(--f-txt);cursor:pointer;}
+</style>
+</head>
+<body>
+<button class="imprimir no-print" onclick="window.print()">Imprimir</button>
+<div class="hoja" id="hoja"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const q = new URLSearchParams(location.search);
+const DOW = ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+const DOW3 = ['dom','lun','mar','mié','jue','vie','sáb'];
+const MES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c =>
+  ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+const ORIGEN = { landing: 'Web', whatsapp: 'WhatsApp', panel: 'Panel', agente: 'Agente' };
+
+// Mismos tokens de identidad que la tarjeta y la invitación. En papel sólo se toman el acento y
+// las tipografías: el fondo de la marca no se imprime.
+function marca(m) {
+  if (!m) return;
+  const r = document.documentElement.style;
+  if (m.acento) r.setProperty('--acento', m.acento);
+  const fams = [m.fuente_titulo, m.fuente_texto].filter(Boolean);
+  if (fams.length) {
+    const qf = fams.map(f => 'family=' + encodeURIComponent(f).replace(/%20/g, '+') + ':wght@400;500;600;700').join('&');
+    $('fuentes').href = `https://fonts.googleapis.com/css2?${qf}&display=swap`;
+    if (m.fuente_titulo) r.setProperty('--f-tit', `'${m.fuente_titulo}', sans-serif`);
+    if (m.fuente_texto) r.setProperty('--f-txt', `'${m.fuente_texto}', sans-serif`);
+  }
+}
+
+function filaReserva(r, unidadSing, unidad) {
+  const tags = [];
+  if (r.estado === 'solicitada') tags.push('<span class="tag pend">Por confirmar</span>');
+  if (r.beneficio) tags.push(`<span class="tag ben">${esc(r.beneficio)}</span>`);
+  return `<tr class="${r.estado === 'solicitada' ? 'pend' : ''}">
+    <td class="chk"><div class="caja"></div></td>
+    <td class="cli"><div class="n">${esc(r.cliente)}</div>${r.telefono ? `<div class="t">${esc(r.telefono)}</div>` : ''}</td>
+    <td class="cant">${r.cantidad}</td>
+    <td class="notas">${tags.join('')}${esc(r.notas)}</td>
+    <td class="origen">${esc(ORIGEN[r.canal] || r.canal || '')}</td>
+  </tr>`;
+}
+
+(async () => {
+  const params = new URLSearchParams();
+  if (q.get('fecha')) params.set('fecha', q.get('fecha'));
+  if (q.get('turno')) params.set('turno', q.get('turno'));
+  const j = await fetch('/api/reservas/planilla?' + params).then(r => r.json());
+  if (!j.ok) { $('hoja').innerHTML = '<p>' + esc(j.error || 'error') + '</p>'; return; }
+  marca(j.marca);
+  if (q.get('pdf')) document.querySelector('.imprimir').remove();
+
+  const d = new Date(j.fecha + 'T12:00:00');
+  const fechaTxt = `${DOW[d.getDay()]} ${d.getDate()} de ${MES[d.getMonth()]}`;
+  const unidad = j.unidad, sing = j.unidad_sing;
+  const titulo = j.solo_turno ? 'Próximo turno' : (j.es_hoy ? 'Reservas de hoy' : 'Reservas');
+  document.title = `${j.negocio} · ${titulo} · ${fechaTxt}`;
+
+  // Logo claro sobre papel. Si el negocio sólo tiene el oscuro, mejor el nombre en texto que un
+  // logo blanco invisible sobre la hoja.
+  const cabMarca = j.logo_claro ? `<img class="logo" id="logo" src="${esc(j.logo_claro)}" alt="${esc(j.negocio)}">`
+                                : `<div class="marca-texto">${esc(j.negocio)}</div>`;
+  let html = `<header>
+    <div>${cabMarca}<div class="titulo">${esc(titulo)}</div><div class="fecha">${esc(fechaTxt)}</div></div>
+    <div class="totales"><div class="fila">
+      <div><div class="num">${j.total_reservas}</div><div class="lbl">${j.total_reservas === 1 ? 'reserva' : 'reservas'}</div></div>
+      <div><div class="num">${j.total_cantidad}</div><div class="lbl">${j.total_cantidad === 1 ? esc(sing) : esc(unidad)}</div></div>
+    </div></div>
+  </header>`;
+  if (j.pendientes) html += `<div class="aviso-pend">${j.pendientes} ${j.pendientes === 1 ? 'reserva está' : 'reservas están'} por confirmar: confirmalas desde el panel.</div>`;
+
+  if (!j.turnos.length) html += `<div class="vacio" style="margin-top:16px;border-top:1px solid var(--linea)">Ese día no hay turnos.</div>`;
+  for (const t of j.turnos) {
+    const pct = t.capacidad ? Math.min(100, Math.round(t.ocupado * 100 / t.capacidad)) : 0;
+    html += `<section class="turno"><div class="t-cab">
+      <div class="t-nombre">${esc(t.nombre)}<small>${esc(t.desde)} a ${esc(t.hasta)} h</small></div>
+      <div class="t-ocup"><span><b>${t.ocupado}</b> / ${t.capacidad} ${esc(unidad)} · ${t.libre} libres</span><span class="barra"><i style="width:${pct}%"></i></span></div>
+    </div>`;
+    if (t.bloqueo !== null && t.bloqueo !== undefined) html += `<div class="cerrado">Cerrado${t.bloqueo ? ': ' + esc(t.bloqueo) : ''}</div>`;
+    else if (!t.reservas.length) html += `<div class="vacio">Sin reservas</div>`;
+    else html += `<table><thead><tr><th></th><th>Cliente</th><th style="text-align:center">${esc(unidad)}</th><th>Notas</th><th>Origen</th></tr></thead>
+      <tbody>${t.reservas.map(r => filaReserva(r, sing, unidad)).join('')}</tbody></table>`;
+    html += `</section>`;
+  }
+
+  if (j.proximos && j.proximos.length) {
+    html += `<div class="proximos"><h3>Próximos 7 días</h3><div class="dias">` + j.proximos.map(p => {
+      const pd = new Date(p.fecha + 'T12:00:00');
+      return `<div class="dia${p.cantidad ? '' : ' cero'}"><div class="d">${DOW3[pd.getDay()]} ${pd.getDate()}/${pd.getMonth() + 1}</div>
+        <div class="c">${p.cantidad}</div><div class="r">${p.reservas ? p.reservas + (p.reservas === 1 ? ' reserva' : ' reservas') : '—'}</div></div>`;
+    }).join('') + `</div></div>`;
+  }
+
+  const ahora = new Date();
+  html += `<footer><span>${esc(j.negocio)}${j.web ? ' · ' + esc(j.web) : ''}</span>
+    <span>Generada el ${ahora.getDate()}/${ahora.getMonth() + 1} a las ${String(ahora.getHours()).padStart(2, '0')}:${String(ahora.getMinutes()).padStart(2, '0')} · ClaUsina</span></footer>`;
+  $('hoja').innerHTML = html;
+
+  // Se marca lista cuando llegaron la tipografía y el logo: si no, el PDF sale con la fuente de
+  // reemplazo y un hueco donde va el logo, y como "cargó" nadie se entera.
+  await document.fonts.ready;
+  const img = $('logo');
+  if (img && !img.complete) await new Promise(ok => { img.onload = img.onerror = ok; setTimeout(ok, 4000); });
+  document.body.dataset.listo = '1';
+})().catch(e => { $('hoja').innerHTML = '<pre>' + esc(e.message) + '</pre>'; });
+</script>
+</body>
+</html>
