@@ -70,13 +70,39 @@
   .btn{width:100%;background:var(--acc);color:var(--accfg);border:0;border-radius:11px;
        font-family:var(--f-tit);font-weight:700;font-size:1rem;padding:14px;cursor:pointer;}
   .btn:disabled{opacity:.45;cursor:default;}
+  /* La página se sirve FUERA del panel, así que el .btn2 del panel no carga: sin esto el
+     botón se dibuja con el estilo crudo del navegador sobre una página con marca. */
+  .btn2{background:none;border:1px solid var(--line);color:var(--fg);border-radius:9px;
+        font-family:var(--f-tit);font-weight:600;font-size:.9rem;padding:11px 16px;cursor:pointer;}
+  .btn2:hover{border-color:var(--acc);}
+  .btn2:disabled{opacity:.45;cursor:default;}
+  /* La invitación pasó a ser opcional y va DESPUÉS de elegir: quien no tiene código no se
+     topa con un campo que no le habla. */
+  .invitrow{margin:-4px 0 16px;}
+  .lnk{background:none;border:0;padding:0;color:var(--mut);cursor:pointer;font-family:var(--f-txt);
+       font-size:.86rem;text-decoration:underline;text-underline-offset:3px;}
+  .lnk:hover{color:var(--fg);}
+  .codchip{display:flex;gap:10px;align-items:flex-start;background:var(--surf);
+           border:1px solid var(--line);border-radius:11px;padding:12px 14px;font-size:.86rem;}
+  .codchip .tk{color:var(--ok);font-weight:700;flex:0 0 auto;}
+  .codchip .qt{background:none;border:0;padding:0;margin-left:auto;color:var(--mut);
+               cursor:pointer;font-family:var(--f-mono);font-size:.6rem;text-transform:uppercase;
+               letter-spacing:.1em;white-space:nowrap;}
+  .codchip .qt:hover{color:var(--fg);}
+  dialog.dlg{border:1px solid var(--line);background:var(--surf);color:var(--fg);border-radius:16px;
+             padding:22px;max-width:380px;width:calc(100% - 32px);}
+  dialog.dlg::backdrop{background:rgba(0,0,0,.6);}
+  .dlg h2{font-family:var(--f-tit);font-size:1.05rem;margin:0 0 6px;}
+  .dlg .txt{color:var(--mut);font-size:.86rem;margin:0 0 16px;}
+  .dlg .cierra{position:absolute;top:14px;right:16px;background:none;border:0;color:var(--mut);
+               font-size:1rem;cursor:pointer;line-height:1;}
+  .dlg .cierra:hover{color:var(--fg);}
   .invit .codfila{display:flex;gap:8px;align-items:center;}
   .invit .codfila input{flex:1;min-width:0;text-transform:uppercase;letter-spacing:.14em;
                         font-family:ui-monospace,monospace;}
   .invit .codfila .btn2{white-space:nowrap;}
   .codmsg{margin-top:9px;font-size:.86rem;line-height:1.5;min-height:1.2em;}
   .codmsg.si{color:#3d8b40;} .codmsg.no{color:#c4442a;}
-  .invit.aplicada .codfila{display:none;}
   .chk{display:flex;gap:10px;align-items:flex-start;margin-top:14px;cursor:pointer;
        font-size:.84rem;color:var(--mut);text-transform:none;letter-spacing:0;}
   .chk input{width:auto;margin-top:3px;}
@@ -109,21 +135,6 @@
   </div>
 
   <div id="form">
-    <!-- Arriba de todo y antes del formulario: si alguien llegó con una invitación, eso es lo
-         que lo trajo. Enterarse de que el código no sirve DESPUÉS de cargar todo es la peor
-         versión posible de esta pantalla. -->
-    <div class="card invit oculto" id="invit">
-      <div class="fila">
-        <label for="cod">¿Tenés un código de invitación?</label>
-        <div class="codfila">
-          <input type="text" id="cod" inputmode="latin" autocapitalize="characters"
-                 autocomplete="off" spellcheck="false" placeholder="ABC-123" maxlength="9">
-          <button class="btn2" id="b-cod" onclick="validarCodigo()">Validar</button>
-        </div>
-        <div class="codmsg" id="codmsg"></div>
-      </div>
-    </div>
-
     <div class="card">
       <div class="fila">
         <label>Elegí el día</label>
@@ -134,9 +145,18 @@
         <div class="turnos" id="turnos"></div>
       </div>
       <div class="fila">
-        <label id="lbl-cant">Cantidad</label>
-        <input type="text" id="cantidad" inputmode="numeric" value="2">
+        <label for="cantidad">Cantidad</label>
+        <select id="cantidad"></select>
       </div>
+    </div>
+
+    <!-- La invitación va DESPUÉS de elegir y es opcional: quien no tiene código no se topa con
+         un campo que no le habla, y quien sí lo tiene lo aplica sin perder lo que ya eligió
+         (el repintado conserva día y turno si la invitación los cubre). Si llegó por /i/<codigo>
+         el código ya viene validado y acá se ve el beneficio, sin abrir nada. -->
+    <div class="invitrow">
+      <button class="lnk" id="b-abrir" onclick="abrirCodigo()">¿Tenés un código de invitación?</button>
+      <div class="codchip oculto" id="codchip"></div>
     </div>
 
     <div class="card">
@@ -156,7 +176,6 @@
 
     <button class="btn" id="enviar" onclick="enviar()">Reservar</button>
     <div class="msg" id="msg"></div>
-    <div class="nota" id="nota"></div>
   </div>
 
   <div class="card oculto" id="listo">
@@ -172,6 +191,19 @@
   <div class="pie">Reservas gestionadas con <a href="https://clausina.ar" target="_blank" rel="noopener">ClaUsina</a></div>
 </div>
 
+<dialog class="dlg invit" id="dlg">
+  <button class="cierra" onclick="cerrarCodigo()" aria-label="Cerrar">&#10005;</button>
+  <h2>Código de invitación</h2>
+  <p class="txt">Si recibiste uno, ingresalo y te aplicamos el beneficio.</p>
+  <div class="codfila">
+    <input type="text" id="cod" inputmode="latin" autocapitalize="characters"
+           autocomplete="off" spellcheck="false" placeholder="ABC-123" maxlength="9"
+           onkeydown="if(event.key==='Enter'){event.preventDefault();validarCodigo();}">
+    <button class="btn2" id="b-cod" onclick="validarCodigo()">Validar</button>
+  </div>
+  <div class="codmsg" id="codmsg"></div>
+</dialog>
+
 <script>
 const SLUG = location.pathname.split('/')[2] || '';
 const CLICK = new URLSearchParams(location.search).get('c') || '';
@@ -179,7 +211,7 @@ const UNI = { personas:['persona','personas'], cubiertos:['cubierto','cubiertos'
               canchas:['cancha','canchas'], mesas:['mesa','mesas'],
               lugares:['lugar','lugares'], cupos:['cupo','cupos'] };
 const DOW = ['dom','lun','mar','mié','jue','vie','sáb'];
-let NEG = null, TURNOS = [], FECHA = null, TURNO = null;
+let NEG = null, TURNOS = [], FECHA = null, TURNO = null, CANT = null;
 // El código validado. Se manda con la reserva sólo si pasó por validarCodigo(): mandar uno a
 // medio escribir haría fallar la reserva entera por un campo opcional.
 let INVITACION = null, INV_COND = null;
@@ -240,15 +272,40 @@ function pintarTurnos() {
   actualizar();
 }
 function elegirTurno(id) { TURNO = id; pintarTurnos(); }
+document.addEventListener('change', e => {
+  if (e.target && e.target.id === 'cantidad') CANT = parseInt(e.target.value, 10) || null;
+});
+
+/**
+ * La cantidad es un combo y no un campo libre: escribir "4 personas" o "20" en un turno de 12
+ * terminaba en un rechazo del servidor después de cargar todo.
+ *
+ * El tope lo manda el servidor por turno (`tope`): un turno puede redefinir el máximo del
+ * negocio, y antes esta pantalla lo ignoraba — ofrecía hasta el máximo general y el turno con
+ * tope propio rebotaba. El piso sale del negocio y, si hay invitación con mínimo, de ella: ese
+ * mínimo SÍ rechaza. El `cantidad_max` de la invitación no entra acá a propósito — cubre hasta N
+ * personas, no limita la mesa (ver chocaCondicion en db.js).
+ */
+function pintarCantidad() {
+  const t = TURNOS.find(x => x.fecha === FECHA && x.turno_id === TURNO);
+  const sel = $('cantidad');
+  const piso = Math.max(1, NEG.cantidad_min || 1, (INV_COND || {}).cantidad_min || 1);
+  const tope = t && t.tope > 0 ? t.tope : (NEG.cantidad_max || piso);
+  if (tope < piso) { sel.innerHTML = ''; sel.disabled = true; return; }
+  sel.disabled = false;
+  // Se conserva lo elegido si todavía entra; si no, al valor más cercano que entre.
+  const quiere = CANT || NEG.cantidad_min || 2;
+  const elegida = Math.min(tope, Math.max(piso, quiere));
+  let html = '';
+  for (let n = piso; n <= tope; n++) {
+    html += `<option value="${n}"${n === elegida ? ' selected' : ''}>${n} ${plural(n)}</option>`;
+  }
+  sel.innerHTML = html;
+  CANT = elegida;
+}
 
 function actualizar() {
-  const t = TURNOS.find(x => x.fecha === FECHA && x.turno_id === TURNO);
-  // El tope real considera lo que queda en el turno, pero no se dice cuánto queda: si el turno
-  // está casi lleno, el número se ve al intentar reservar, no antes.
-  const tope = Math.min(NEG.cantidad_max, t ? t.libre : NEG.cantidad_max);
-  $('cantidad').max = tope;
-  $('lbl-cant').textContent = 'Cantidad · ' + plural(2);
-  $('nota').textContent = t ? 'La reserva ocupa el turno completo.' : '';
+  pintarCantidad();
   $('enviar').disabled = !TURNO;
 }
 
@@ -352,18 +409,21 @@ async function validarCodigo() {
     INVITACION = codigo;
     // Las condiciones filtran días y turnos desde ya: la persona sólo ve lo que su invitación cubre.
     INV_COND = j.condiciones || null;
-    FECHA = null; TURNO = null;
+    // Sin resetear día ni turno: pintarDias/pintarTurnos conservan lo elegido si la invitación
+    // lo cubre y se corren al primero disponible si no.
     pintarDias();
-    msg.className = 'codmsg si';
     // Se dice lo que da y, si tiene condiciones, cuáles: enterarse al reservar de que no aplica
     // ese día es el mismo problema corrido de lugar.
     const partes = ((j.condiciones || {}).frases || []).map(f => f.replace(/^Válida /, ''));
-    msg.textContent = '✓ ' + j.texto + (partes.length ? ' — ' + partes.join(' · ') : '') +
-      (j.vence_en ? ' · vence el ' + String(j.vence_en).slice(0, 10).split('-').reverse().join('/') : '');
-    // Se deja siempre una salida: alguien puede querer reservar otro día y pagar completo.
-    msg.innerHTML += ` <a href="#" onclick="quitarCodigo();return false;" ` +
-      `style="color:inherit;opacity:.75;text-decoration:underline">reservar sin la invitación</a>`;
-    $('invit').classList.add('aplicada');
+    const vence = j.vence_en
+      ? ' · vence el ' + String(j.vence_en).slice(0, 10).split('-').reverse().join('/') : '';
+    $('codchip').innerHTML = '<span class="tk">&#10003;</span><span>' +
+      esc(j.texto + (partes.length ? ' — ' + partes.join(' · ') : '') + vence) +
+      '</span><button type="button" class="qt" onclick="quitarCodigo()">Quitar</button>';
+    $('codchip').classList.remove('oculto');
+    $('b-abrir').classList.add('oculto');
+    msg.className = 'codmsg'; msg.textContent = '';
+    cerrarCodigo();
   } catch (e) {
     INVITACION = null; msg.className = 'codmsg no'; msg.textContent = 'No pude verificar ese código.';
   } finally { boton.disabled = false; }
@@ -371,9 +431,19 @@ async function validarCodigo() {
 function quitarCodigo() {
   INVITACION = null; INV_COND = null;
   $('cod').value = ''; $('codmsg').className = 'codmsg'; $('codmsg').textContent = '';
-  $('invit').classList.remove('aplicada');
-  FECHA = null; TURNO = null; pintarDias();
+  $('codchip').classList.add('oculto'); $('codchip').innerHTML = '';
+  $('b-abrir').classList.remove('oculto');
+  // Sin resetear: quitar la invitación sólo amplía lo que se puede elegir.
+  pintarDias();
 }
+
+function abrirCodigo() {
+  const d = $('dlg');
+  if (d.open) return;
+  d.showModal();
+  $('cod').focus();
+}
+function cerrarCodigo() { if ($('dlg').open) $('dlg').close(); }
 
 async function cargar() {
   try {
@@ -396,12 +466,6 @@ async function cargar() {
       if (NEG.marca && Object.keys(NEG.marca).length) $('logo').classList.add('propio');
       $('logo').classList.remove('oculto');
     }
-    // El bloque del código se muestra siempre: cualquiera puede haber recibido una invitación
-    // por otro lado. Si vino por /i/<codigo>, ya llega cargado y validado solo.
-    $('invit').classList.remove('oculto');
-    const traido = new URLSearchParams(location.search).get('inv');
-    if (traido) { $('cod').value = traido.toUpperCase(); validarCodigo(); }
-
     // Volver: primero a quien nos trajo, si es otro sitio; si no, a la web del negocio.
     const ref = document.referrer && !document.referrer.includes(location.host) ? document.referrer : '';
     const destino = ref || (NEG.web ? (/^https?:/.test(NEG.web) ? NEG.web : 'https://' + NEG.web) : '');
@@ -416,9 +480,14 @@ async function cargar() {
       const s = [NEG.sede.direccion, NEG.sede.localidad, NEG.sede.partido].filter(Boolean).join(' · ');
       if (s) { $('sede').textContent = s; $('sede').classList.remove('oculto'); }
     }
-    $('cantidad').value = NEG.cantidad_min || 2;
+    CANT = NEG.cantidad_min || 2;
     TURNOS = (await rd.json()).turnos || [];
     pintarDias();
+    // Si vino por /i/<codigo>, el código se valida solo y el beneficio ya se ve en la página:
+    // quien llegó por una invitación no tiene que buscar dónde ponerla. Va DESPUÉS de cargar la
+    // agenda para no pintar "no hay días para tu invitación" mientras todavía no llegó.
+    const traido = new URLSearchParams(location.search).get('inv');
+    if (traido) { $('cod').value = traido.toUpperCase(); validarCodigo(); }
   } catch (e) { $('nombre').textContent = 'No disponible'; }
 }
 cargar();
