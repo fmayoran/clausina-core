@@ -407,10 +407,24 @@ app.get('/api/publico/:slug/landing', async (req, res) => {
   res.set('Cache-Control', 'public, max-age=300');
   try {
     const o = await db.ofertaLanding(String(req.params.slug));
+    const propio = o.web_host; delete o.web_host;   // interno: no sale al público
     // req.protocol dice http detrás del proxy: hay que mirar el encabezado. Una landing en
     // https que incruste un enlace http lo ve bloqueado por contenido mixto.
     const proto = (req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim();
-    if (o.reservas) o.reservas.url = `${proto}://${req.get('host')}${o.reservas.url}`;
+    // Una cápsula puede servir las reservas desde el dominio del propio negocio, con un Worker
+    // que hace de puente (cortafuego.ar/reservar). Cuando lo hace, pide por encabezado que los
+    // enlaces salgan con SU host y no con el del panel; si no, el botón devolvería al visitante
+    // a panel.clausina.ar y el puente no serviría de nada.
+    // Se acepta SÓLO si coincide con el dominio que el negocio tiene declarado: el encabezado lo
+    // puede mandar cualquiera, y sin esta comprobación este endpoint —que es público y con CORS
+    // abierto— devolvería felizmente una URL de reservas en un dominio ajeno.
+    const pedido = String(req.headers['x-forwarded-host'] || '').split(',')[0].trim().toLowerCase();
+    const host = (propio && (pedido === propio || pedido === 'www.' + propio))
+      ? pedido : req.get('host');
+    // La respuesta se cachea 5 minutos: sin esto un intermediario podría servirle a una landing
+    // la URL armada para la otra.
+    res.set('Vary', 'X-Forwarded-Host');
+    if (o.reservas) o.reservas.url = `${proto}://${host}${o.reservas.url}`;
     res.json(o);
   } catch (e) { console.error('landing', e.message); res.status(500).json({ error: 'error' }); }
 });

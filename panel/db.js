@@ -3505,6 +3505,9 @@ async function ofertaLanding(slug) {
   // campañas, el QR de la mesa— y no sólo para el botón que se dibuja hoy.
   return {
     ga_id: ga,
+    // El dominio propio del negocio. No sale al público: lo usa el endpoint para decidir si
+    // acepta que una cápsula diga "las reservas se sirven desde MI dominio" (ver server.js).
+    web_host: (n.web || '').replace(/^https?:\/\//, '').replace(/\/.*$/, '').toLowerCase() || null,
     reservas: {
       url: `/r/${n.slug}`,
       // Sin rótulo propio, el que corresponde al canal: "Reservar" a secas, frente a un botón que
