@@ -251,5 +251,31 @@ async function enviarLista(a, texto, rotuloBoton, filas, cfg = null) {
   }, cfg);
 }
 
-module.exports = { configurado, firmaValida, leerMensajes, enviarTexto, enviarImagen, enviarPlantilla, enviarBotonUrl,
+/**
+ * Los cambios de estado de lo que MANDAMOS. Meta los informa en el mismo webhook que los
+ * mensajes, bajo `statuses`: sent → delivered → read, o failed. Un envío aceptado (con wamid) NO
+ * es un envío entregado: si la cuenta tiene el pago caído, Meta acepta y después falla acá.
+ */
+const ESTADO_ES = { sent: 'enviado', delivered: 'entregado', read: 'leido', failed: 'fallido' };
+function leerEstados(cuerpo) {
+  const out = [];
+  for (const entrada of cuerpo.entry || []) {
+    for (const c of entrada.changes || []) {
+      const v = c.value || {};
+      for (const s of v.statuses || []) {
+        const estado = ESTADO_ES[s.status];
+        if (!s.id || !estado) continue;
+        const e = (s.errors || [])[0];
+        out.push({
+          mensaje_id: s.id, estado, wa_id: s.recipient_id || null,
+          phone_number_id: (v.metadata || {}).phone_number_id || null,
+          error: e ? `${e.code} ${e.title || ''}${(e.error_data && e.error_data.details) ? ' — ' + e.error_data.details : ''}`.trim() : null,
+        });
+      }
+    }
+  }
+  return out;
+}
+
+module.exports = { configurado, firmaValida, leerMensajes, leerEstados, enviarTexto, enviarImagen, enviarPlantilla, enviarBotonUrl,
                    enviarBotones, enviarLista, VERIFY };

@@ -151,6 +151,29 @@ def descifrar(enc):
     return "" if "__error__" in r else r
 
 
+# Errores de la salud de WhatsApp que no afectan a ClaUsina: las llamadas por SIP no se usan.
+WA_IGNORAR = {138024, 138025}
+
+
+def _wa_bloqueo(hs):
+    """Un token válido NO es un WhatsApp que entrega. Meta puede tener la cuenta bloqueada para
+    iniciar conversaciones —medio de pago caído, por ejemplo— y aun así aceptar cada envío y
+    fallar después. Pasó el 13/12 con Cortafuego: los avisos de reserva figuraban enviados y no
+    llegaba ninguno. Devuelve el motivo si está BLOQUEADO; LIMITED no cuenta (es el tope de un
+    negocio sin verificar, y anda)."""
+    if hs.get("can_send_message") != "BLOCKED":
+        return ""
+    motivos = []
+    for e in hs.get("entities") or []:
+        if e.get("can_send_message") != "BLOCKED":
+            continue
+        for x in e.get("errors") or []:
+            if x.get("error_code") in WA_IGNORAR:
+                continue
+            motivos.append(f"{x.get('error_code')} {x.get('error_description', '')}".strip())
+    return "no puede iniciar conversaciones: " + ("; ".join(motivos) or "bloqueado por Meta")
+
+
 def chk_meta(negocios):
     """Los tokens de Meta (WhatsApp, Instagram, Ads) vencen. Cuando eso pasa la publicación y el
     asistente dejan de andar SIN avisar: el panel dice 'publicando' y no sale nada. Un solo
@@ -162,9 +185,13 @@ def chk_meta(negocios):
             if not tok:
                 res["whatsapp"].append((n, CAIDO, "no se pudo descifrar el token"))
             else:
-                d, err = get(f"{GRAPH}/{n['wa_phone']}?fields=display_phone_number,verified_name", tok)
-                res["whatsapp"].append((n, OK, d.get("display_phone_number", "conectado")) if d
-                                       else (n, CAIDO, err))
+                d, err = get(f"{GRAPH}/{n['wa_phone']}?fields=display_phone_number,verified_name,health_status", tok)
+                if not d:
+                    res["whatsapp"].append((n, CAIDO, err))
+                else:
+                    bloqueo = _wa_bloqueo(d.get("health_status") or {})
+                    res["whatsapp"].append((n, CAIDO, bloqueo) if bloqueo
+                                           else (n, OK, d.get("display_phone_number", "conectado")))
         if n["ig_user"] and n["ig_enc"]:
             tok = descifrar(n["ig_enc"])
             if not tok:
@@ -223,6 +250,8 @@ def _legible(msg):
         return f"el token venció{' el ' + cuando if cuando else ''} — hay que renovarlo"
     if "Cannot parse access token" in m or "Invalid OAuth" in m:
         return "el token no es válido — hay que volver a generarlo"
+    if "141006" in m:
+        return "Meta bloqueó los mensajes que inicia el negocio: hay un problema con el medio de pago"
     return m[:140]
 
 
@@ -242,6 +271,12 @@ GUIAS = {
         "Generá un token permanente desde el usuario del sistema en Business Settings.",
         "Pegalo en el panel: Comunicación → WhatsApp → Configurar → Token.",
     ],
+    "whatsapp_pago": [
+        "Entrá a business.facebook.com con la cuenta que administra el negocio.",
+        "Configuración del negocio → Facturación y pagos → Cuentas → la cuenta de WhatsApp del negocio.",
+        "Agregá un medio de pago válido (o corregí el actual) y dejalo como principal.",
+        "El chequeo se pone en verde en la próxima corrida (cada 20 minutos); puede tardar en liberarse.",
+    ],
     "ads_vencido": [
         "Entrá a business.facebook.com → Configuración del negocio → Usuarios del sistema.",
         "Generá un token nuevo con permisos ads_read para la cuenta publicitaria del negocio.",
@@ -259,6 +294,8 @@ def _guia(nombre, msg):
     """Qué pasos siguen para arreglarlo. Depende del servicio Y del error: un token vencido y una
     red caída no se arreglan igual, y ofrecer los pasos equivocados es peor que no ofrecer nada."""
     m = (msg or "").lower()
+    if nombre.startswith("WhatsApp") and ("141006" in m or "payment" in m):
+        return GUIAS["whatsapp_pago"]
     vencido = "expired" in m or "invalid oauth" in m or "cannot parse" in m or "venció" in m or "no es válido" in m
     if not vencido:
         return []

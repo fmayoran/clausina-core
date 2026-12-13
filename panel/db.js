@@ -91,18 +91,37 @@ async function completarPerfil(id, { nombre, whatsapp, cargo }) {
 }
 
 /** Registra un mensaje de WhatsApp. Best-effort: la bitácora nunca puede tumbar el webhook. */
-async function logWhatsapp({ direccion, wa_id, usuario_id, mensaje_id, tipo, texto, crudo, estado, negocio_id, media_id, creado_en }) {
+async function logWhatsapp({ direccion, wa_id, usuario_id, mensaje_id, tipo, texto, crudo, estado, negocio_id, media_id, creado_en, error }) {
   try {
     await pool.query(
       `INSERT INTO contenido.whatsapp_mensaje
-         (direccion, wa_id, usuario_id, mensaje_id, tipo, texto, crudo, estado, negocio_id, media_id, creado_en)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,COALESCE($11::timestamptz, now()))
+         (direccion, wa_id, usuario_id, mensaje_id, tipo, texto, crudo, estado, negocio_id, media_id, creado_en, error)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,COALESCE($11::timestamptz, now()),$12)
        ON CONFLICT DO NOTHING`,
       [direccion, wa_id || null, usuario_id || null, mensaje_id || null,
        tipo || null, texto || null, crudo ? JSON.stringify(crudo) : null, estado || null,
-       negocio_id || null, media_id || null, creado_en || null]);
+       negocio_id || null, media_id || null, creado_en || null, error ? String(error).slice(0, 500) : null]);
     return true;
   } catch (e) { console.error('log whatsapp', e.message); return false; }
+}
+
+/**
+ * Estado de entrega de un saliente, según el webhook. Meta no garantiza el orden: un "delivered"
+ * puede llegar después del "read". Por eso sólo se avanza, nunca se retrocede; y "fallido" gana
+ * siempre. Devuelve la fila SÓLO cuando el mensaje recién pasa a fallido, para avisar una vez.
+ */
+async function estadoEntrega(mensajeId, estado, error) {
+  if (!mensajeId) return null;
+  const { rows: [r] } = await pool.query(
+    `WITH rango(e, n) AS (VALUES ('enviado',1),('entregado',2),('leido',3),('fallido',9))
+     UPDATE contenido.whatsapp_mensaje m
+        SET estado=$2, error=COALESCE($3, m.error), estado_en=now()
+      WHERE m.mensaje_id=$1 AND m.direccion='saliente'
+        AND (SELECT n FROM rango WHERE e=$2) > COALESCE((SELECT n FROM rango WHERE e=m.estado), 0)
+      RETURNING m.wa_id, m.tipo, m.texto, m.negocio_id,
+                (SELECT nombre FROM contenido.negocios WHERE id=m.negocio_id) AS negocio`,
+    [mensajeId, estado, error || null]);
+  return (r && estado === 'fallido') ? r : null;
 }
 
 /** Cerrar el estado del entrante una vez que se sabe si el asistente lo atendió. */
@@ -5132,7 +5151,7 @@ module.exports = {
   getClientes, crearCliente, actualizarCliente, borrarCliente, exportarClientes, borrarTodosLosClientes,
   getConfigReservas, guardarConfigReservas, UNIDADES, getTurnos, guardarTurno, borrarTurno,
   getBloqueos, crearBloqueo, borrarBloqueo,
-  getDisponibilidad, getReservas, crearReserva, cambiarEstadoReserva,
+  getDisponibilidad, getReservas, crearReserva, cambiarEstadoReserva, estadoEntrega,
   crearLink, getLinks, setLinkActivo, getPiezasParaAccion,
   destinatariosAviso, datosParaAviso,
   getWhatsappNegocio, guardarWhatsappNegocio, verificarWhatsappNegocio, PLANTILLAS_RESERVA,

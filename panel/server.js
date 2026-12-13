@@ -180,6 +180,24 @@ app.post('/webhook/whatsapp', express.raw({ type: '*/*', limit: '2mb' }), async 
       });
     } catch (e) { console.error('whatsapp', e.message); }
   }
+
+  // Estados de entrega de lo que mandamos. Un fallo acá es un mensaje que el panel daba por
+  // enviado y no llegó: se avisa por Telegram, una vez por mensaje.
+  for (const s of wa.leerEstados(cuerpo)) {
+    try {
+      const f = await db.estadoEntrega(s.mensaje_id, s.estado, s.error);
+      if (!f) continue;
+      console.log(`whatsapp NO ENTREGADO: ${f.negocio || '-'} → ${s.wa_id} — ${s.error || 'sin detalle'}`);
+      if (BOT) {
+        const txt = `WhatsApp no entregado${f.negocio ? ' · ' + f.negocio : ''}\n` +
+          `Para: +${s.wa_id}\nQué era: ${(f.texto || f.tipo || '').slice(0, 120)}\n` +
+          `Motivo (Meta): ${s.error || 'sin detalle'}`;
+        fetch(`https://api.telegram.org/bot${BOT}/sendMessage`, { method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ chat_id: CHAT, text: txt }) }).catch(() => {});
+      }
+    } catch (e) { console.error('whatsapp estado', e.message); }
+  }
 });
 
 app.use(express.json({ limit: '120mb' }));  // material/logo van como dataURL base64; un video sube ~33% -> holgura para archivos de ~85MB
@@ -1446,7 +1464,7 @@ async function avisarReserva(reservaId, quien) {
     if (!r) return;
     const cuando = cuandoLegible(r.fecha, r.turno, r.hora_desde);
     const cantidad = `${r.cantidad} ${UNI_PLUR[r.unidad] || 'personas'}`;
-    let envios = [];
+    let envios = [], numeros = [];
     // Las plantillas están dadas de alta en la cuenta DEL NEGOCIO, no en la de la agencia: una
     // plantilla de WhatsApp pertenece a una WABA y no existe fuera de ella. Mandando desde el
     // número de ClaUsina, Meta contesta "Template name does not exist in the translation" y el
@@ -1463,17 +1481,29 @@ async function avisarReserva(reservaId, quien) {
       const elegidos = String(r.whatsapp_aviso || '').split(',').map(s => s.trim()).filter(Boolean);
       const dest = elegidos.length ? elegidos.map(n => ({ whatsapp: n }))
                                    : await db.destinatariosAviso(r.negocio_id);
+      numeros = dest.map(u => u.whatsapp);
       envios = dest.map(u => wa.enviarPlantilla(u.whatsapp, 'reserva_nueva',
         [r.negocio, r.cliente || 'sin nombre', cuando, cantidad], 'es_AR', emisor));
     } else if (quien === 'cliente' && r.cliente_telefono) {
       // Al cliente final se le escribe desde el número DEL NEGOCIO: tiene que ver el nombre del
       // lugar donde reservó. Mandarle un mensaje de "ClaUsina" a un comensal es la forma más
       // rápida de que lo reporte.
+      numeros = [r.cliente_telefono];
       envios = [wa.enviarPlantilla(r.cliente_telefono, 'reserva_confirmada',
         [r.negocio, cuando, cantidad], 'es_AR', emisor)];
     }
     if (!envios.length) { console.log(`aviso ${quien} reserva ${reservaId}: sin destinatarios`); return; }
     const res = await Promise.all(envios);
+    // Se registra cada envío con su wamid: es lo que permite que el webhook después diga si se
+    // entregó. Sin esto, un aviso aceptado por Meta y nunca entregado no dejaba rastro.
+    for (const [i, x] of res.entries()) {
+      await db.logWhatsapp({
+        direccion: 'saliente', wa_id: tel.normalizar(numeros[i]), negocio_id: r.negocio_id,
+        mensaje_id: x.id || null, tipo: 'template',
+        texto: `${quien === 'negocio' ? 'aviso de reserva al local' : 'confirmación de reserva'} · ${cuando} · ${cantidad}`,
+        estado: x.ok ? 'enviado' : 'error', error: x.ok ? null : x.motivo,
+      });
+    }
     const fallas = res.filter(x => !x.ok).map(x => x.motivo);
     console.log(`aviso ${quien} reserva ${reservaId}: ${res.filter(x => x.ok).length}/${res.length} enviados` +
       (fallas.length ? ` — fallas: ${fallas.join(' | ')}` : ''));
