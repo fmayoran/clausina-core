@@ -1459,7 +1459,10 @@ async function avisarReserva(reservaId, quien) {
     }
     const emisor = { phone_id: cfgNeg.wa_phone_id, token: cfgNeg.token };
     if (quien === 'negocio') {
-      const dest = await db.destinatariosAviso(r.negocio_id);
+      // Si el negocio eligió a qué números avisar, van ahí y sólo ahí. Si no, a sus usuarios.
+      const elegidos = String(r.whatsapp_aviso || '').split(',').map(s => s.trim()).filter(Boolean);
+      const dest = elegidos.length ? elegidos.map(n => ({ whatsapp: n }))
+                                   : await db.destinatariosAviso(r.negocio_id);
       envios = dest.map(u => wa.enviarPlantilla(u.whatsapp, 'reserva_nueva',
         [r.negocio, r.cliente || 'sin nombre', cuando, cantidad], 'es_AR', emisor));
     } else if (quien === 'cliente' && r.cliente_telefono) {
@@ -1499,7 +1502,7 @@ async function avisarReservaMail(reservaId) {
 const RES_ERR = new Set(['cantidad_fuera','fecha_invalida','turno_invalido',
   'turno_no_aplica','muy_pronto','muy_lejos','bloqueado','sin_lugar','sin_cliente',
   'cliente_invalido','sin_nombre','sin_dias','horario_invalido','ya_bloqueado','con_reservas',
-  'estado_invalido']);
+  'estado_invalido','wa_aviso_invalido','wa_aviso_propio']);
 const resError = (res, e, donde) => {
   if (RES_ERR.has(e.code)) return res.status(409).json({ ok: false, error: e.code, detalle: e.detalle });
   console.error(donde, e.message);

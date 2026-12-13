@@ -478,6 +478,11 @@
         <div class="hint">Cada reserva que entra por la página pública manda un mail a esta casilla, con
           los datos del cliente. Es el respaldo del WhatsApp y le llega sólo a esta dirección, no a todos
           los usuarios del panel. Podés poner varias separadas por coma. Vacío = no se manda mail.</div>
+        <label for="c-wa" style="margin-top:18px;">WhatsApp de aviso de reservas</label>
+        <input type="text" id="c-wa" placeholder="+54 9 11 1234-5678" autocomplete="off">
+        <div class="hint">El teléfono del local que recibe el aviso de cada reserva nueva. Sale desde el
+          WhatsApp del negocio, así que no puede ser ese mismo número. Podés poner varios separados por
+          coma. Vacío = le llega a los usuarios del negocio que tengan WhatsApp cargado.</div>
         <div class="flex gap-3 items-center mt-5">
           <button class="btn" onclick="guardarCfg()">Guardar parámetros</button>
           <span class="msg" id="msg-cfg"></span>
@@ -1330,6 +1335,7 @@ function pintarCfg() {
   $('c-cmax').value = CFG.cantidad_max;
   $('c-auto').checked = !!CFG.auto_confirmar;
   $('c-mail').value = CFG.email_aviso || '';
+  $('c-wa').value = CFG.whatsapp_aviso || '';
   $('c-publico').checked = !!CFG.publico;
   $('c-via').value = CFG.via_publica === 'whatsapp' ? 'whatsapp' : 'web';
   if (ES_ADMIN) { $('box-fuente').style.display = ''; $('c-fuente').value = CFG.fuente_verdad || 'clausina'; }
@@ -1345,6 +1351,7 @@ async function guardarCfg() {
     publico: $('c-publico').checked,
     auto_confirmar: $('c-auto').checked,
     email_aviso: $('c-mail').value,
+    whatsapp_aviso: $('c-wa').value,
   };
   if (ES_ADMIN) body.fuente_verdad = $('c-fuente').value;
   try {
@@ -1353,7 +1360,14 @@ async function guardarCfg() {
     const j = await r.json();
     if (r.ok && j.ok) { CFG = j.config; pintarCfg(); m.className = 'msg bien'; m.textContent = 'guardado';
       setTimeout(() => { m.textContent = ''; }, 2500); }
-    else { m.className = 'msg mal'; m.textContent = 'no se pudo guardar'; }
+    else {
+      m.className = 'msg mal';
+      m.textContent = j.error === 'wa_aviso_propio'
+        ? 'el WhatsApp de aviso no puede ser el número del negocio: desde ahí sale el aviso'
+        : j.error === 'wa_aviso_invalido'
+          ? 'revisá el WhatsApp de aviso: ' + (j.detalle || []).join(', ') + ' no parece un número'
+          : 'no se pudo guardar';
+    }
   } catch (e) { m.className = 'msg mal'; m.textContent = 'error de conexión'; }
 }
 

@@ -1267,6 +1267,25 @@ async function getConfigReservas(negocioId) {
 // Los parámetros operativos (anticipación, personas, tolerancia) los maneja quien opera el
 // negocio. La FUENTE DE VERDAD es estructural —define si ClaUsina manda sobre el dato o es un
 // espejo— así que sólo la toca un admin.
+// Los números se rechazan en vez de descartarse en silencio, como sí se hace con el mail: un
+// número mal tipeado es un aviso que deja de llegar sin que nadie se entere.
+// Y no puede ser el número del propio negocio: desde ahí sale el aviso, y WhatsApp no deja que
+// una cuenta se mande mensajes a sí misma.
+async function validarWhatsappAviso(negocioId, valor) {
+  const partes = String(valor || '').split(/[,;\n]+/).map(s => s.trim()).filter(Boolean);
+  if (!partes.length) return '';
+  const malos = partes.filter(p => tel.soloDigitos(tel.normalizar(p)).length < 11);
+  if (malos.length) { const e = new Error('whatsapp invalido'); e.code = 'wa_aviso_invalido'; e.detalle = malos; throw e; }
+  const { rows: [w] } = await pool.query(
+    `SELECT config->>'numero' AS n FROM contenido.negocio_capacidad
+      WHERE negocio_id=$1 AND capacidad='whatsapp'`, [negocioId]);
+  const propio = w && tel.clave(w.n);
+  if (propio && partes.some(p => tel.clave(p) === propio)) {
+    const e = new Error('whatsapp propio'); e.code = 'wa_aviso_propio'; throw e;
+  }
+  return [...new Set(partes.map(p => tel.lindo(p)))].slice(0, 5).join(', ');
+}
+
 async function guardarConfigReservas(negocioId, d, esAdmin) {
   const num = (v, def, min, max) => {
     const n = Number(v);
@@ -1291,6 +1310,10 @@ async function guardarConfigReservas(negocioId, d, esAdmin) {
     email_aviso: d.email_aviso === undefined ? (actual.email_aviso || '')
       : String(d.email_aviso).split(/[,;\s]+/).map(s => s.trim().toLowerCase())
           .filter(s => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s)).slice(0, 5).join(', '),
+    // Lo mismo para el WhatsApp del aviso. Vacío = como antes: a los usuarios del negocio con
+    // WhatsApp cargado (así ningún negocio pierde el aviso por no haberlo configurado).
+    whatsapp_aviso: d.whatsapp_aviso === undefined ? (actual.whatsapp_aviso || '')
+      : await validarWhatsappAviso(negocioId, d.whatsapp_aviso),
   };
   if (cfg.cantidad_min > cfg.cantidad_max) cfg.cantidad_min = cfg.cantidad_max;
   if (esAdmin && ['clausina', 'externo'].includes(d.fuente_verdad)) cfg.fuente_verdad = d.fuente_verdad;
@@ -3334,7 +3357,8 @@ async function datosParaAviso(reservaId) {
             r.notas, r.canal,
             n.nombre AS negocio,
             COALESCE(nc.config->>'unidad','personas') AS unidad,
-            COALESCE(nc.config->>'email_aviso','') AS email_aviso
+            COALESCE(nc.config->>'email_aviso','') AS email_aviso,
+            COALESCE(nc.config->>'whatsapp_aviso','') AS whatsapp_aviso
        FROM contenido.reserva r
        JOIN contenido.turno t ON t.id = r.turno_id
        JOIN contenido.cliente c ON c.id = r.cliente_id
