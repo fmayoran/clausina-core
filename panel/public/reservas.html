@@ -473,7 +473,11 @@
         <div class="hint">Sin marcar, todo lo que entra por la página pública queda
           <b>solicitada</b> hasta que alguien la confirme desde acá — y recién ahí el cliente
           recibe el WhatsApp de confirmación. WhatsApp tiene su propio interruptor, en su sección.</div>
-        <div class="hint">Si queda sin marcar, entran como <b>solicitadas</b> y alguien las confirma.</div>
+        <label for="c-mail" style="margin-top:18px;">Mail de aviso de reservas</label>
+        <input type="text" id="c-mail" placeholder="reservas@tunegocio.com" autocomplete="off">
+        <div class="hint">Cada reserva que entra por la página pública manda un mail a esta casilla, con
+          los datos del cliente. Es el respaldo del WhatsApp y le llega sólo a esta dirección, no a todos
+          los usuarios del panel. Podés poner varias separadas por coma. Vacío = no se manda mail.</div>
         <div class="flex gap-3 items-center mt-5">
           <button class="btn" onclick="guardarCfg()">Guardar parámetros</button>
           <span class="msg" id="msg-cfg"></span>
@@ -1325,6 +1329,7 @@ function pintarCfg() {
   $('c-cmin').value = CFG.cantidad_min;
   $('c-cmax').value = CFG.cantidad_max;
   $('c-auto').checked = !!CFG.auto_confirmar;
+  $('c-mail').value = CFG.email_aviso || '';
   $('c-publico').checked = !!CFG.publico;
   $('c-via').value = CFG.via_publica === 'whatsapp' ? 'whatsapp' : 'web';
   if (ES_ADMIN) { $('box-fuente').style.display = ''; $('c-fuente').value = CFG.fuente_verdad || 'clausina'; }
@@ -1339,6 +1344,7 @@ async function guardarCfg() {
     via_publica: $('c-via').value,
     publico: $('c-publico').checked,
     auto_confirmar: $('c-auto').checked,
+    email_aviso: $('c-mail').value,
   };
   if (ES_ADMIN) body.fuente_verdad = $('c-fuente').value;
   try {

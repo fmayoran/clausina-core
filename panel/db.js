@@ -1285,6 +1285,12 @@ async function guardarConfigReservas(negocioId, d, esAdmin) {
     // Abrir las reservas al público es un acto explícito: el silencio es no.
     publico:                !!d.publico,
     via_publica: d.via_publica === 'whatsapp' ? 'whatsapp' : 'web',
+    // A dónde va el mail de cada reserva que entra de afuera. Es del NEGOCIO y no de los usuarios:
+    // el WhatsApp le llega a todos los del panel, pero el mail es para una casilla elegida (la del
+    // local, la del encargado). Admite varias separadas por coma; vacío = no se manda mail.
+    email_aviso: d.email_aviso === undefined ? (actual.email_aviso || '')
+      : String(d.email_aviso).split(/[,;\s]+/).map(s => s.trim().toLowerCase())
+          .filter(s => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s)).slice(0, 5).join(', '),
   };
   if (cfg.cantidad_min > cfg.cantidad_max) cfg.cantidad_min = cfg.cantidad_max;
   if (esAdmin && ['clausina', 'externo'].includes(d.fuente_verdad)) cfg.fuente_verdad = d.fuente_verdad;
@@ -3324,9 +3330,11 @@ async function datosParaAviso(reservaId) {
     `SELECT r.id, r.fecha::text, r.cantidad, r.estado, r.negocio_id,
             COALESCE(t.nombre_publico, t.nombre) AS turno,
             to_char(t.hora_desde,'HH24:MI') AS hora_desde,
-            c.nombre AS cliente, c.telefono AS cliente_telefono,
+            c.nombre AS cliente, c.telefono AS cliente_telefono, c.email AS cliente_email,
+            r.notas, r.canal,
             n.nombre AS negocio,
-            COALESCE(nc.config->>'unidad','personas') AS unidad
+            COALESCE(nc.config->>'unidad','personas') AS unidad,
+            COALESCE(nc.config->>'email_aviso','') AS email_aviso
        FROM contenido.reserva r
        JOIN contenido.turno t ON t.id = r.turno_id
        JOIN contenido.cliente c ON c.id = r.cliente_id

@@ -511,6 +511,7 @@ app.post('/api/publico/:slug/reserva', async (req, res) => {
     if (click) await db.marcarCompletado(click, r.id);
     // Después de responder: el visitante no tiene que esperar a que Meta conteste.
     setImmediate(() => avisarReserva(r.id, 'negocio'));
+    setImmediate(() => avisarReservaMail(r.id));
     // Con auto-confirmar nadie la confirma desde el panel, que es lo que dispara el WhatsApp al
     // cliente: sin esto, quien reservó por la web sólo veía la pantalla y no le quedaba nada.
     if (r.estado === 'confirmada') setImmediate(() => confirmarConTarjeta(r.id));
@@ -1474,6 +1475,24 @@ async function avisarReserva(reservaId, quien) {
     console.log(`aviso ${quien} reserva ${reservaId}: ${res.filter(x => x.ok).length}/${res.length} enviados` +
       (fallas.length ? ` — fallas: ${fallas.join(' | ')}` : ''));
   } catch (e) { console.error('avisarReserva', e.message); }
+}
+
+// El mail al local va aparte del WhatsApp a propósito: es su respaldo, así que no puede depender
+// de que el negocio tenga WhatsApp andando. Va a la casilla configurada en Reservas, no a todos
+// los usuarios del panel.
+async function avisarReservaMail(reservaId) {
+  try {
+    const r = await db.datosParaAviso(reservaId);
+    if (!r || !r.email_aviso) return;
+    const m = mail.reservaNueva({
+      negocio: r.negocio, cuando: cuandoLegible(r.fecha, r.turno, r.hora_desde),
+      cantidad: `${r.cantidad} ${UNI_PLUR[r.unidad] || 'personas'}`,
+      confirmada: r.estado === 'confirmada', cliente: r.cliente, telefono: r.cliente_telefono,
+      email: r.cliente_email, notas: r.notas, canal: r.canal,
+    });
+    const res = await mail.enviar(r.email_aviso, m.subject, m.text, m.html);
+    console.log(`aviso mail reserva ${reservaId}: ${res.ok ? 'enviado' : 'falló — ' + res.motivo}`);
+  } catch (e) { console.error('avisarReservaMail', e.message); }
 }
 
 // --- Reservas (v2.0 / F4) ---------------------------------------------------------------

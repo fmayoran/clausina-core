@@ -181,4 +181,66 @@ Si no fuiste vos, ignorá este correo: tu contraseña actual sigue funcionando.
   return { subject: 'Recuperar el acceso al panel de ClaUsina', text, html };
 }
 
-module.exports = { activo, enviar, invitacion, recuperacion };
+/**
+ * Aviso al local de una reserva que entró de afuera. Es el respaldo del WhatsApp y el registro
+ * buscable: lleva todo lo que el local necesita para atender sin abrir el panel.
+ */
+function reservaNueva({ negocio, cuando, cantidad, confirmada, cliente, telefono, email, notas, canal }) {
+  const estado = confirmada ? 'Confirmada' : 'Pendiente de confirmar';
+  const origen = { landing: 'la página web', whatsapp: 'WhatsApp', agente: 'un agente externo' }[canal] || canal || '';
+  const url = `${PANEL_URL}/reservas`;
+  const filas = [
+    ['Cuándo', cuando], ['Cantidad', cantidad], ['Estado', estado],
+    ['Cliente', cliente || 'sin nombre'], ['Teléfono', telefono], ['Mail', email],
+    ['Notas', notas], ['Entró por', origen],
+  ].filter(([, v]) => String(v || '').trim());
+
+  const text =
+`Nueva reserva en ${negocio}
+
+${filas.map(([k, v]) => `${k}: ${v}`).join('\n')}
+${confirmada ? '' : '\nHay que confirmarla desde el panel: hasta entonces el cliente no recibe la confirmación.\n'}
+Ver en el panel: ${url}
+
+— ClaUsina`;
+
+  const fuente = "-apple-system,'Segoe UI',Helvetica,Arial,sans-serif";
+  const html = `<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Nueva reserva</title></head>
+<body style="margin:0;padding:0;background:#F0EDE7;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F0EDE7;padding:32px 16px;">
+<tr><td align="center">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#FFFFFF;border-radius:16px;overflow:hidden;border:1px solid #E2DED6;">
+    <tr><td style="background:#0C0C0A;padding:26px 30px;">
+      <span style="font-family:Georgia,'Times New Roman',serif;font-size:24px;font-weight:700;color:#F5F2EC;letter-spacing:-0.4px;">Cla<span style="color:#CCF24D;">U</span>sina<span style="color:#CCF24D;">.</span></span>
+    </td></tr>
+    <tr><td style="padding:34px 30px 6px;">
+      <div style="font-family:${fuente};font-size:11px;letter-spacing:1.4px;text-transform:uppercase;color:#8A8F98;margin-bottom:6px;">${esc(negocio)}</div>
+      <h1 style="margin:0 0 18px;font-family:Georgia,'Times New Roman',serif;font-size:22px;line-height:1.3;color:#0C0C0A;font-weight:700;">Nueva reserva · ${esc(cantidad)}</h1>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F7F5F1;border-radius:10px;">
+        ${filas.map(([k, v]) => `<tr>
+          <td style="padding:9px 16px;font-family:${fuente};font-size:12px;color:#8A8F98;white-space:nowrap;vertical-align:top;width:90px;">${esc(k)}</td>
+          <td style="padding:9px 16px 9px 0;font-family:${fuente};font-size:15px;color:#0C0C0A;${k === 'Estado' ? `font-weight:700;color:${confirmada ? '#2E7D32' : '#C2563D'};` : ''}">${esc(v)}</td>
+        </tr>`).join('')}
+      </table>
+      ${confirmada ? '' : `<p style="margin:16px 0 0;font-family:${fuente};font-size:14px;line-height:1.55;color:#3A3A38;">Hay que confirmarla desde el panel: hasta entonces el cliente no recibe la confirmación.</p>`}
+    </td></tr>
+    <tr><td align="center" style="padding:20px 30px 30px;">
+      <table role="presentation" cellpadding="0" cellspacing="0"><tr>
+        <td style="background:#CCF24D;border-radius:8px;">
+          <a href="${url}" style="display:inline-block;padding:13px 30px;font-family:${fuente};font-size:15px;font-weight:700;color:#0C0C0A;text-decoration:none;">Ver en el panel</a>
+        </td></tr></table>
+    </td></tr>
+    <tr><td style="background:#F7F5F1;border-top:1px solid #E2DED6;padding:16px 30px;">
+      <span style="font-family:${fuente};font-size:12px;color:#8A8F98;">Te llega porque esta casilla figura como aviso de reservas de ${esc(negocio)}. Se cambia en el panel, Reservas → Configuración.</span>
+    </td></tr>
+  </table>
+</td></tr></table>
+</body></html>`;
+
+  const subject = `${confirmada ? 'Reserva' : 'Reserva por confirmar'} · ${negocio} · ${cuando} · ${cantidad}`;
+  return { subject, text, html };
+}
+
+module.exports = { activo, enviar, invitacion, recuperacion, reservaNueva };
