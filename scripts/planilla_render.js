@@ -34,7 +34,8 @@ function enPanel(codigo, ...args) {
       process.env.TARJETA_USUARIO || 'fernando@clausina.ar');
 
     nav = await chromium.launch();
-    const ctx = await nav.newContext();
+    // Hora de Argentina: la planilla dice a qué hora se generó, y el host corre en UTC.
+    const ctx = await nav.newContext({ timezoneId: 'America/Argentina/Buenos_Aires', locale: 'es-AR' });
     const host = new URL(BASE).hostname;
     await ctx.addCookies([
       { name: 'cf_panel', value: token, domain: host, path: '/' },

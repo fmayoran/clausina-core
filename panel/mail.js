@@ -26,12 +26,14 @@ function transporte() {
   return _tx;
 }
 
-async function enviar(to, subject, text, html) {
+async function enviar(to, subject, text, html, adjuntos) {
   if (!activo()) return { ok: false, motivo: 'sin_credenciales' };
   try {
     // Mandamos texto Y html: el cliente de correo elige. El texto no es un descarte — es lo que
     // ven los lectores de pantalla y lo que queda si el html no carga.
-    await transporte().sendMail({ from: `${FROM} <${REMITENTE}>`, to, subject, text, html });
+    // adjuntos: [{ filename, path }] — formato de nodemailer (la planilla en PDF, por ejemplo).
+    await transporte().sendMail({ from: `${FROM} <${REMITENTE}>`, to, subject, text, html,
+                                  attachments: adjuntos || undefined });
     return { ok: true };
   } catch (e) {
     console.error('mail', e.message);
@@ -243,4 +245,99 @@ Ver en el panel: ${url}
   return { subject, text, html };
 }
 
-module.exports = { activo, enviar, invitacion, recuperacion, reservaNueva };
+/**
+ * Resumen de reservas (el de las 9 o el recordatorio de un turno). El cuerpo es una versión
+ * compacta para leer en el celular; la planilla completa, para imprimir, va adjunta en PDF.
+ * `p` es lo que devuelve db.planillaReservas.
+ */
+function resumenReservas(p) {
+  const DOW = ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+  const MES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+  const d = new Date(p.fecha + 'T12:00:00');
+  const fecha = `${DOW[d.getDay()]} ${d.getDate()} de ${MES[d.getMonth()]}`;
+  const turno = p.solo_turno && p.turnos[0];
+  const titulo = turno ? `${turno.nombre}, ${turno.desde} h` : (p.es_hoy ? 'Reservas de hoy' : 'Reservas');
+  const cuenta = `${p.total_reservas} ${p.total_reservas === 1 ? 'reserva' : 'reservas'} · ${p.total_cantidad} ${p.total_cantidad === 1 ? p.unidad_sing : p.unidad}`;
+  const subject = `${p.negocio} · ${turno ? 'Próximo turno: ' + turno.nombre + ' ' + turno.desde : titulo + ', ' + fecha} · ${cuenta}`;
+  const fuente = "-apple-system,'Segoe UI',Helvetica,Arial,sans-serif";
+  const ORIGEN = { landing: 'Web', whatsapp: 'WhatsApp', panel: 'Panel', agente: 'Agente' };
+
+  const textoTurnos = p.turnos.map(t => {
+    const cab = `${t.nombre.toUpperCase()} (${t.desde} a ${t.hasta}) — ${t.ocupado}/${t.capacidad} ${p.unidad}`;
+    if (t.bloqueo != null) return `${cab}\n  Cerrado${t.bloqueo ? ': ' + t.bloqueo : ''}`;
+    if (!t.reservas.length) return `${cab}\n  Sin reservas`;
+    return cab + '\n' + t.reservas.map(r =>
+      `  · ${r.cliente} — ${r.cantidad}${r.estado === 'solicitada' ? ' [POR CONFIRMAR]' : ''}${r.notas ? ' — ' + r.notas : ''}${r.telefono ? ' — ' + r.telefono : ''}`).join('\n');
+  }).join('\n\n');
+  const textoProx = p.proximos.length
+    ? '\n\nPróximos 7 días:\n' + p.proximos.map(x => {
+        const xd = new Date(x.fecha + 'T12:00:00');
+        return `  ${DOW[xd.getDay()].slice(0, 3)} ${xd.getDate()}/${xd.getMonth() + 1}: ${x.cantidad} ${p.unidad} (${x.reservas} ${x.reservas === 1 ? 'reserva' : 'reservas'})`;
+      }).join('\n')
+    : '';
+  const text = `${p.negocio} — ${titulo}, ${fecha}\n${cuenta}\n\n${textoTurnos}${textoProx}\n\nLa planilla para imprimir va adjunta en PDF.\n\n— ClaUsina`;
+
+  const filas = t => {
+    if (t.bloqueo != null) return `<tr><td colspan="3" style="padding:10px 14px;font-family:${fuente};font-size:14px;color:#C2563D;font-weight:600;">Cerrado${t.bloqueo ? ': ' + esc(t.bloqueo) : ''}</td></tr>`;
+    if (!t.reservas.length) return `<tr><td colspan="3" style="padding:10px 14px;font-family:${fuente};font-size:14px;color:#8A8F98;font-style:italic;">Sin reservas</td></tr>`;
+    return t.reservas.map(r => `<tr>
+      <td style="padding:10px 14px;border-top:1px solid #ECE9E2;font-family:${fuente};vertical-align:top;">
+        <div style="font-size:15px;font-weight:700;color:#0C0C0A;">${esc(r.cliente)}</div>
+        ${r.telefono ? `<div style="font-size:12px;color:#8A8F98;margin-top:2px;">${esc(r.telefono)}</div>` : ''}
+        ${r.estado === 'solicitada' ? `<div style="display:inline-block;margin-top:5px;font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:#C2563D;background:#FBEAE5;border-radius:4px;padding:2px 6px;">Por confirmar</div>` : ''}
+        ${r.beneficio ? `<div style="display:inline-block;margin-top:5px;font-size:11px;font-weight:700;color:#2E7D32;background:#EEF6E8;border-radius:4px;padding:2px 6px;">${esc(r.beneficio)}</div>` : ''}
+        ${r.notas ? `<div style="font-size:13px;color:#3A3A38;margin-top:4px;">${esc(r.notas)}</div>` : ''}
+      </td>
+      <td style="padding:10px 14px;border-top:1px solid #ECE9E2;font-family:Georgia,serif;font-size:22px;font-weight:700;color:#0C0C0A;text-align:right;vertical-align:top;white-space:nowrap;">${r.cantidad}</td>
+      <td style="padding:12px 14px 10px 0;border-top:1px solid #ECE9E2;font-family:${fuente};font-size:11px;color:#8A8F98;text-transform:uppercase;letter-spacing:.5px;vertical-align:top;text-align:right;">${esc(ORIGEN[r.canal] || r.canal || '')}</td>
+    </tr>`).join('');
+  };
+  const bloques = p.turnos.map(t => `
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 14px;border:1px solid #E2DED6;border-radius:10px;overflow:hidden;">
+      <tr><td colspan="3" style="background:#0C0C0A;padding:10px 14px;">
+        <span style="font-family:${fuente};font-size:15px;font-weight:700;color:#F5F2EC;text-transform:uppercase;letter-spacing:.5px;">${esc(t.nombre)}</span>
+        <span style="font-family:${fuente};font-size:12px;color:#A9A9A2;"> &nbsp;${esc(t.desde)} a ${esc(t.hasta)} h</span>
+        <span style="float:right;font-family:${fuente};font-size:12px;color:#F5F2EC;"><b>${t.ocupado}</b> / ${t.capacidad} · ${t.libre} libres</span>
+      </td></tr>
+      ${filas(t)}
+    </table>`).join('');
+  const prox = p.proximos.length ? `
+    <div style="font-family:${fuente};font-size:11px;letter-spacing:1.4px;text-transform:uppercase;color:#8A8F98;margin:8px 0 8px;">Próximos 7 días</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #E2DED6;border-radius:10px;"><tr>
+      ${p.proximos.map(x => { const xd = new Date(x.fecha + 'T12:00:00'); return `<td align="center" style="padding:8px 2px;font-family:${fuente};">
+        <div style="font-size:10px;color:#8A8F98;text-transform:uppercase;">${DOW[xd.getDay()].slice(0, 3)} ${xd.getDate()}</div>
+        <div style="font-family:Georgia,serif;font-size:18px;font-weight:700;color:${x.cantidad ? '#0C0C0A' : '#D5D1C8'};">${x.cantidad}</div></td>`; }).join('')}
+    </tr></table>` : '';
+
+  const html = `<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>${esc(titulo)}</title></head>
+<body style="margin:0;padding:0;background:#F0EDE7;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F0EDE7;padding:24px 12px;">
+<tr><td align="center">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#FFFFFF;border-radius:16px;overflow:hidden;border:1px solid #E2DED6;">
+    <tr><td style="background:#0C0C0A;padding:20px 26px;">
+      <span style="font-family:Georgia,'Times New Roman',serif;font-size:20px;font-weight:700;color:#F5F2EC;">Cla<span style="color:#CCF24D;">U</span>sina<span style="color:#CCF24D;">.</span></span>
+    </td></tr>
+    <tr><td style="padding:28px 26px 6px;">
+      <div style="font-family:${fuente};font-size:11px;letter-spacing:1.4px;text-transform:uppercase;color:#8A8F98;margin-bottom:6px;">${esc(p.negocio)}</div>
+      <h1 style="margin:0;font-family:Georgia,'Times New Roman',serif;font-size:24px;line-height:1.25;color:#0C0C0A;font-weight:700;">${esc(titulo)}</h1>
+      <div style="font-family:${fuente};font-size:15px;color:#3A3A38;margin-top:4px;text-transform:capitalize;">${esc(fecha)}</div>
+      <div style="font-family:${fuente};font-size:15px;font-weight:700;color:#0C0C0A;margin:14px 0 18px;">${esc(cuenta)}</div>
+      ${p.pendientes ? `<div style="font-family:${fuente};font-size:14px;font-weight:600;color:#C2563D;background:#FBEAE5;border-radius:8px;padding:10px 12px;margin-bottom:16px;">${p.pendientes} ${p.pendientes === 1 ? 'reserva está' : 'reservas están'} por confirmar.</div>` : ''}
+      ${bloques}
+      ${prox}
+    </td></tr>
+    <tr><td style="padding:16px 26px 26px;">
+      <p style="margin:0;font-family:${fuente};font-size:13px;line-height:1.55;color:#8A8F98;">La planilla para imprimir en la recepción va adjunta en PDF.</p>
+    </td></tr>
+    <tr><td style="background:#F7F5F1;border-top:1px solid #E2DED6;padding:14px 26px;">
+      <span style="font-family:${fuente};font-size:12px;color:#8A8F98;">Te llega porque esta casilla figura como aviso de reservas de ${esc(p.negocio)}. Se cambia en el panel, Reservas → Configuración.</span>
+    </td></tr>
+  </table>
+</td></tr></table>
+</body></html>`;
+  return { subject, text, html };
+}
+
+module.exports = { activo, enviar, invitacion, recuperacion, reservaNueva, resumenReservas };
