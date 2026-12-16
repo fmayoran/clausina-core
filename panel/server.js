@@ -1482,8 +1482,18 @@ async function avisarReserva(reservaId, quien) {
       const dest = elegidos.length ? elegidos.map(n => ({ whatsapp: n }))
                                    : await db.destinatariosAviso(r.negocio_id);
       numeros = dest.map(u => u.whatsapp);
-      envios = dest.map(u => wa.enviarPlantilla(u.whatsapp, 'reserva_nueva',
-        [r.negocio, r.cliente || 'sin nombre', cuando, cantidad], 'es_AR', emisor));
+      // reserva_aviso dice el estado real ("confirmada" o "pendiente de confirmación"). La vieja
+      // reserva_nueva tenía "Queda pendiente de confirmación" fijo en el texto, y con
+      // auto-confirmar le decía al local que una reserva ya confirmada estaba pendiente.
+      // Mientras reserva_aviso no esté aprobada en la WABA del negocio, Meta la rechaza al
+      // enviar y se cae a la vieja: el aviso no se corta.
+      const estadoTxt = r.estado === 'confirmada' ? 'confirmada' : 'pendiente de confirmación';
+      envios = dest.map(async u => {
+        const x = await wa.enviarPlantilla(u.whatsapp, 'reserva_aviso',
+          [r.negocio, r.cliente || 'sin nombre', cuando, cantidad, estadoTxt], 'es_AR', emisor);
+        return x.ok ? x : wa.enviarPlantilla(u.whatsapp, 'reserva_nueva',
+          [r.negocio, r.cliente || 'sin nombre', cuando, cantidad], 'es_AR', emisor);
+      });
     } else if (quien === 'cliente' && r.cliente_telefono) {
       // Al cliente final se le escribe desde el número DEL NEGOCIO: tiene que ver el nombre del
       // lugar donde reservó. Mandarle un mensaje de "ClaUsina" a un comensal es la forma más
